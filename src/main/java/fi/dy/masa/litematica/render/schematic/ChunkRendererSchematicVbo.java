@@ -656,22 +656,17 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
         if (Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY_CULLING.getBooleanValue() && stateClient.is(BlockTags.AIR))
         {
             // If Client World is AIR, then only check the Schematic
-            int count = 0;
-
             for (Direction side : fi.dy.masa.malilib.util.position.PositionUtils.ALL_DIRECTIONS)
             {
                 if (DataManager.getRenderLayerRange().isPositionAtRenderEdgeOnSide(posIn, side) ||
 //                    Block.shouldDrawSide(stateSchematic, this.schematicWorldView, posIn, side, posIn.offset(side)))
                     Block.shouldRenderFace(stateSchematic, this.schematicWorldView.getBlockState(posIn.relative(side)), side))
                 {
-                    count++;
+                    return false;
                 }
             }
 
-            if (count == 0)
-            {
-                return true;
-            }
+            return true;
         }
 
         return false;
