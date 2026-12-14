@@ -1,0 +1,75 @@
+name: Renderer ABI and package integrity
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  abi-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile candidate renderer
+        run: ./gradlew remapJar --no-daemon
+      - name: Fetch and authenticate official release JAR
+        run: |
+          mkdir -p abi-output
+          curl --fail --location --retry 3 \
+            https://cdn.modrinth.com/data/bEpr0Arc/versions/GonKJCVX/litematica-fabric-1.21.11-0.26.17.jar \
+            --output abi-output/official.jar
+          echo "7524ec104cc062ba7f599e9de53f0f609af24e7780f1e7569c671c47ef09b976  abi-output/official.jar" | sha256sum --check
+      - name: Overlay audited renderer classes and verify package
+        run: |
+          compiled=$(find build/libs -maxdepth 1 -name 'litematica-fabric-1.21.11-0.26.17.jar' -print -quit)
+          test -n "$compiled"
+          python3 package_candidate.py \
+            --official abi-output/official.jar \
+            --compiled "$compiled" \
+            --output abi-output/candidate.jar \
+            --class fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo \
+            --class fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic \
+            > abi-output/package.json
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          official = Path("abi-output/official.jar")
+          candidate = Path("abi-output/candidate.jar")
+          report = json.loads(Path("abi-output/package.json").read_text())
+          digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+          assert report["baseline_sha256"] == digest(official)
+          assert report["candidate_sha256"] == digest(candidate)
+          assert report["changed_entries"]
+          with ZipFile(official) as base, ZipFile(candidate) as out:
+              assert out.testzip() is None
+              assert set(out.namelist()) == set(base.namelist()) | set(report["changed_entries"])
+              for entry in base.namelist():
+                  if entry not in report["changed_entries"]:
+                      assert base.read(entry) == out.read(entry), entry
+              metadata = "fabric.mod.json"
+              assert base.read(metadata) == out.read(metadata), "Fabric metadata changed"
+          report["official_sha256"] = digest(official)
+          report["verified_candidate_sha256"] = digest(candidate)
+          report["fabric_metadata_unchanged"] = True
+          Path("abi-output/package.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+          sha256sum abi-output/official.jar abi-output/candidate.jar > abi-output/SHA256SUMS
+      - name: Upload package verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renderer-abi-package-${{ github.run_id }}
+          path: abi-output/
+          if-no-files-found: error
