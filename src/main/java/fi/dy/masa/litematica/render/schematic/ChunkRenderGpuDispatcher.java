@@ -1,6 +1,8 @@
 package fi.dy.masa.litematica.render.schematic;
 
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongFunction;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 import net.minecraft.world.level.ChunkPos;
 
@@ -11,13 +13,15 @@ import fi.dy.masa.litematica.world.WorldSchematic;
 
 public class ChunkRenderGpuDispatcher
 {
-	protected final ConcurrentHashMap<Long, ChunkRenderGpuUploader> uploaders;
+	// WorldRenderer drains schematic chunk work synchronously on the render thread.
+	protected final Long2ObjectOpenHashMap<ChunkRenderGpuUploader> uploaders;
 	protected final WorldSchematic world;
 	protected final IWorldSchematicRenderer renderer;
+	private final LongFunction<ChunkRenderGpuUploader> uploaderFactory = this::createUploader;
 
 	protected ChunkRenderGpuDispatcher(WorldSchematic world, IWorldSchematicRenderer renderer)
 	{
-		this.uploaders = new ConcurrentHashMap<>(1024, 0.9f, 2);
+		this.uploaders = new Long2ObjectOpenHashMap<>(1024, 0.9f);
 		this.world = world;
 		this.renderer = renderer;
 	}
@@ -33,16 +37,7 @@ public class ChunkRenderGpuDispatcher
 
 		try
 		{
-			if (!this.uploaders.containsKey(index))
-			{
-				ChunkRenderGpuUploader uploader = new ChunkRenderGpuUploader(this.world, this.renderer);
-
-				uploader.setPosition(cx << 4, this.world.getMinY(), cz << 4);
-
-				this.uploaders.put(index, uploader);
-			}
-
-			return this.uploaders.get(index);
+			return getOrCreateUploader(this.uploaders, index, this.uploaderFactory);
 		}
 		catch (Exception e)
 		{
@@ -53,6 +48,33 @@ public class ChunkRenderGpuDispatcher
 		}
 
 		return null;
+	}
+
+	static <V> V getOrCreateUploader(Long2ObjectOpenHashMap<V> uploaders, long index, LongFunction<? extends V> factory)
+	{
+		V existing = uploaders.get(index);
+
+		if (existing != null)
+		{
+			return existing;
+		}
+
+		V created = factory.apply(index);
+
+		if (created != null)
+		{
+			uploaders.put(index, created);
+		}
+
+		return created;
+	}
+
+	private ChunkRenderGpuUploader createUploader(long index)
+	{
+		ChunkRenderGpuUploader uploader = new ChunkRenderGpuUploader(this.world, this.renderer);
+		uploader.setPosition(ChunkPos.getX(index) << 4, this.world.getMinY(), ChunkPos.getZ(index) << 4);
+
+		return uploader;
 	}
 
 	protected void removeUploader(final int cx, final int cz)
