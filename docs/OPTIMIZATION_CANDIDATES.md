@@ -36,16 +36,21 @@ Peak RSS medians were noisy and inconsistent: candidate vs official was 1849.7 v
 
 Decision: reject. The candidate regressed flat-workload FPS by more than the 5% gate and worsened the mixed workload's 1% low and P99; the P95 improvement and mixed average FPS gain were inconsistent trade-offs. It is not part of the performance branch.
 
-## Candidate 3: atomic uploader lookup (under evaluation)
+## Candidate 3: atomic uploader lookup (rejected)
 
 In the official-client JFR, `ChunkRenderGpuDispatcher.addOrGetUploader` had about 6.1 MiB of sampled `Long` allocation attribution. The existing code boxes the packed chunk key for separate `containsKey`, `put`, and `get` calls. It also has a check-then-put race: the render thread and a worker can both create an uploader for the same key, and both can return different uploaders if they interleave around the `put` and `get`. Since uploaders hold GPU buffer caches, replacing a live map value can lose the cache from future cleanup. The candidate uses `ConcurrentHashMap.computeIfAbsent` with a cached per-dispatcher factory to perform one atomic lookup and create only one uploader per key.
 
-Correctness gate: all client trials complete, screenshots and renderer counts match, and no upload/worker errors appear. Performance gate: at least 5% repeatable improvement in a target metric or measurable allocation reduction without FPS, tail-latency, or memory regressions. Branch: `candidate/uploader-lookup-pinned`.
+Three-run targeted A/B, GitHub run [49263204783](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49263204783), pinned to CPUs 0,1 on Ubuntu 24.04 with llvmpipe:
 
-## Candidate 4: skip sections empty in both worlds (under evaluation)
+| Workload | Metric | Official | Candidate | Change |
+|---|---:|---:|---:|---:|
+| Empty | median FPS | 19.617 | 17.585 | -10.4% |
+| Empty | P95 / P99 frame ms | 69.1 / 92.2 | 75.2 / 103.3 | +8.8% / +12.1% worse |
+| Flat 10k | median FPS | 8.636 | 8.116 | -6.0% |
+| Flat 10k | P95 frame ms | 164.1 | 182.5 | +11.2% worse |
+| Mixed 100k | median FPS | 1.955 | 1.898 | -2.9% |
+| Mixed 100k | P95 frame ms | 569.5 | 719.3 | +26.3% worse |
 
-`ChunkRendererSchematicVbo.rebuildChunk` scans every position in each placement box. This candidate checks each 16-block-high section first and skips the scan only when both the schematic and client section contain only air. Checking both sides preserves client-only mismatch overlays; sections with any block, including fluids and block-entity blocks, keep the original rendering path. It is intended to reduce initial mesh-build work for sparse schematics and tall placement bounds.
-
-Correctness gate: same fixed-pose geometry, overlays for schematic/client mismatches, fluids, cutout and translucent blocks; all client trials complete. Performance gate: at least 5% repeatable improvement in load/first-visible or frame metrics on sparse workloads, with no regression on mixed/dense workloads. Branch: `candidate/skip-empty-sections`.
+Peak RSS/heap differences varied by workload and did not show a consistent memory win. All trials completed and the visible renderer count matched (49 schematic renderers on both schematic workloads), but the candidate missed the performance gate and regressed frame-time tails. Decision: reject from the performance branch. The atomic map update remains a correctness hypothesis without a reproduced failing race test; it is not carried forward as a fix.
 
 The measurements above use a GitHub-hosted Linux software renderer and do not represent Android or Mali GPU performance. The uniform run used the same runner for each A/B pair, but client CPU affinity had not yet been pinned; the harness now pins subsequent clients to two allowed CPUs and records the affinity.
