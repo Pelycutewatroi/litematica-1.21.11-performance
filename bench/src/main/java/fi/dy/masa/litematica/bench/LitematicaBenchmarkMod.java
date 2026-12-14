@@ -77,6 +77,11 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        if ("locale".equals(System.getProperty(PREFIX + "scenario")))
+        {
+            return;
+        }
+
         this.startupTicks = Math.max(0, Integer.getInteger(PREFIX + "startupTicks", 20));
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         WorldRenderEvents.END_MAIN.register(context -> this.onWorldRender(Minecraft.getInstance()));

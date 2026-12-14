@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, targeted, full]
+        options: [smoke, targeted, full, locale]
         default: smoke
 
 permissions:
@@ -34,7 +34,12 @@ jobs:
         with:
           cache-read-only: false
       - name: Compile the candidate from the fork source
-        run: ./gradlew test remapJar --no-daemon
+        run: |
+          if [[ "${{ inputs.mode }}" == locale ]]; then
+            ./gradlew remapJar --no-daemon
+          else
+            ./gradlew test remapJar --no-daemon
+          fi
       - name: Build the independent production instrumentation mod
         run: ./gradlew -p bench remapJar --no-daemon
       - uses: actions/setup-java@v4
@@ -56,15 +61,36 @@ jobs:
       - name: Verify official client and package ABI-preserving candidate
         run: |
           python3 bench/client.py --cache "$BENCH_CACHE" prepare
+          python3 tools/verify_locale.py \
+            --baseline "$BENCH_CACHE/mods/litematica.jar" \
+            --english src/main/resources/assets/litematica/lang/en_us.json \
+            --vietnamese src/main/resources/assets/litematica/lang/vi_vn.json \
+            > candidate-output/locale-validation.txt
           compiled=$(find build/libs -maxdepth 1 -name 'litematica-fabric-1.21.11-0.26.17.jar' -print -quit)
           python3 package_candidate.py \
             --official "$BENCH_CACHE/mods/litematica.jar" \
             --compiled "$compiled" \
-            --output candidate-output/litematica-uploader-candidate.jar \
+            --output candidate-output/litematica-uploader-candidate-vi.jar \
             --class fi.dy.masa.litematica.render.schematic.ChunkRenderGpuDispatcher \
+            --locale src/main/resources/assets/litematica/lang/vi_vn.json \
             > candidate-output/package.json
-          sha256sum "$BENCH_CACHE"/mods/*.jar candidate-output/litematica-uploader-candidate.jar > candidate-output/jars.sha256
+          sha256sum "$BENCH_CACHE"/mods/*.jar candidate-output/litematica-uploader-candidate-vi.jar > candidate-output/jars.sha256
+      - name: Smoke test the exact optimized Vietnamese JAR in Litematica menus
+        if: ${{ inputs.mode == 'locale' }}
+        run: |
+          xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 \
+            python3 bench/client.py --cache "$BENCH_CACHE" run \
+              --out candidate-output/locale-smoke \
+              --jar candidate-output/litematica-uploader-candidate-vi.jar \
+              --mod bench/build/libs/litematica-benchmark-1.0.0.jar \
+              --locale vi_vn --scenario locale --timeout 180
+          grep -F '[LitematicaLocale] LOCALE_SMOKE_PASS' candidate-output/locale-smoke/client.log
+          test -s candidate-output/locale-smoke/game/screenshots/litematica-locale-main-menu.png
+          test -s candidate-output/locale-smoke/game/screenshots/litematica-locale-config.png
+          mv candidate-output/locale-smoke/game/screenshots candidate-output/locale-smoke-screenshots
+          mv candidate-output/locale-smoke/game/litematica-locale-report.tsv candidate-output/
       - name: Compare official and candidate in fresh client JVMs
+        if: ${{ inputs.mode != 'locale' }}
         env:
           BENCH_MODE: ${{ inputs.mode || 'smoke' }}
         run: |
@@ -72,7 +98,7 @@ jobs:
           repeats=1
           if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
           if [[ "$BENCH_MODE" == targeted ]]; then repeats=3; fi
-          bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-uploader-candidate.jar"
+          bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-uploader-candidate-vi.jar"
       - name: Upload comparison, logs, JFR and fixed-pose screenshots
         if: always()
         uses: actions/upload-artifact@v4
