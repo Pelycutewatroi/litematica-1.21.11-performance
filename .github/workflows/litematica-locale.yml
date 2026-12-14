@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Kiểm tra cấu trúc locale và JAR chính thức
+        shell: bash
         run: |
           curl --fail --retry 3 --location --output official.jar \
             https://cdn.modrinth.com/data/bEpr0Arc/versions/GonKJCVX/litematica-fabric-1.21.11-0.26.17.jar

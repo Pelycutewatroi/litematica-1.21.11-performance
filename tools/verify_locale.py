@@ -1,6 +1,7 @@
 """Verify a new Litematica locale and package it on the official binary."""
 
 import argparse
+from copy import copy
 import hashlib
 import json
 from pathlib import Path
@@ -66,7 +67,7 @@ def main():
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.out, mode="x") as output:
             for entry in baseline.infolist():
-                output.writestr(entry, baseline.read(entry))
+                output.writestr(copy(entry), baseline.read(entry))
             locale_entry = zipfile.ZipInfo(locale_name)
             locale_entry.compress_type = zipfile.ZIP_DEFLATED
             output.writestr(locale_entry, args.vietnamese.read_bytes())
