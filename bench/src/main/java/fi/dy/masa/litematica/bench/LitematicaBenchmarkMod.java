@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Screenshot;
@@ -33,6 +33,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     private static final String PREFIX = "litematica.bench.";
     private static final int SETTLE_FRAMES_REQUIRED = 30;
     private static final int CAMERA_POSES = 4;
+    private static final int POSE_WARMUP_TICKS = 20;
     private final AtomicBoolean started = new AtomicBoolean();
 
     private Path schematicPath;
@@ -45,6 +46,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     private long schematicLoadedNanos;
     private long placementAddedNanos;
     private long firstWorldFrameNanos;
+    private long firstVisibleNanos;
     private long settledNanos;
     private long frameNumber;
     private long lastWorldTick;
@@ -73,7 +75,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     public void onInitializeClient()
     {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        WorldRenderEvents.END.register(context -> this.onWorldRender(Minecraft.getInstance()));
+        WorldRenderEvents.END_MAIN.register(context -> this.onWorldRender(Minecraft.getInstance()));
         Runtime.getRuntime().addShutdownHook(new Thread(this::closeOutput, "litematica-bench-close"));
     }
 
@@ -103,6 +105,8 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 {
                     this.settled = true;
                     this.settledNanos = System.nanoTime();
+                    this.writeMarker("SETTLED", "settled_ns=" + (this.settledNanos - this.runStartedNanos)
+                            + ",visible_renderers=" + this.lastSnapshot.visibleRenderers);
                     this.beginPose(client, 0);
                 }
             }
@@ -119,11 +123,16 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                         + ",upload=" + this.lastSnapshot.uploadQueue);
                 this.failed = true;
                 this.closeOutput();
+                this.stopClient(client);
             }
         }
         else if (this.phase.startsWith("pose_"))
         {
             this.applyPose(client.player, this.poseIndex);
+            if (this.ticksInPose + 1 == POSE_WARMUP_TICKS)
+            {
+                this.phase = "pose_" + this.poseIndex;
+            }
             if (++this.ticksInPose >= this.poseTicks)
             {
                 int nextPose = this.poseIndex + 1;
@@ -132,6 +141,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                     this.phase = "complete";
                     this.writeMarker("RUN_COMPLETE", "settled=" + this.settled + ",frames=" + this.frameNumber);
                     this.closeOutput();
+                    this.stopClient(client);
                 }
                 else
                 {
@@ -153,7 +163,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             this.scenario = System.getProperty(PREFIX + "scenario", "default");
             this.startupTicks = Math.max(0, Integer.getInteger(PREFIX + "startupTicks", 20));
             this.settleTimeoutTicks = Math.max(200, Integer.getInteger(PREFIX + "settleTimeoutTicks", 18_000));
-            this.poseTicks = Math.max(20, Integer.getInteger(PREFIX + "poseTicks", 120));
+            this.poseTicks = Math.max(POSE_WARMUP_TICKS + 20, Integer.getInteger(PREFIX + "poseTicks", 120));
             String schematicProperty = System.getProperty(PREFIX + "schematic");
             String outputProperty = System.getProperty(PREFIX + "output");
             if (outputProperty == null)
@@ -222,6 +232,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             this.writeMarker("RUN_FAILED", error.getClass().getName() + ": " + error.getMessage());
             error.printStackTrace();
             this.closeOutput();
+            this.stopClient(client);
         }
     }
 
@@ -242,6 +253,12 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
         }
 
         this.lastSnapshot = RuntimeSnapshot.capture();
+        if (this.firstVisibleNanos == 0L && this.lastSnapshot.visibleRenderers > 0)
+        {
+            this.firstVisibleNanos = now;
+            this.writeMarker("FIRST_VISIBLE", "first_visible_ns=" + (now - this.runStartedNanos)
+                    + ",visible_renderers=" + this.lastSnapshot.visibleRenderers);
+        }
         long heapUsed = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         long heapCommitted = Runtime.getRuntime().totalMemory();
         long elapsed = now - this.runStartedNanos;
@@ -267,12 +284,15 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 this.phase = "complete";
                 this.writeMarker("RUN_COMPLETE", "scenario=empty,frames=" + this.frameNumber);
                 this.closeOutput();
+                this.stopClient(client);
+                return;
             }
-            if (this.phase.startsWith("pose_") && !this.poseScreenshotTaken && this.ticksInPose >= 10)
+            if (this.phase.equals("pose_" + this.poseIndex) && !this.poseScreenshotTaken
+                    && this.ticksInPose >= POSE_WARMUP_TICKS + 10)
             {
                 this.poseScreenshotTaken = true;
                 String screenshot = "litematica-bench-" + safeFileName(this.scenario) + "-pose-" + this.poseIndex;
-                Screenshot.grab(client.gameDirectory, screenshot + ".png", client.getMainRenderTarget(), message -> { });
+                Screenshot.grab(client.gameDirectory, screenshot + ".png", client.getMainRenderTarget(), 1, message -> { });
                 this.writeMarker("SCREENSHOT_REQUESTED", "name=" + screenshot);
             }
             if ((this.frameNumber % 120) == 0)
@@ -285,6 +305,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             this.failed = true;
             error.printStackTrace();
             this.closeOutput();
+            this.stopClient(client);
         }
     }
 
@@ -298,12 +319,17 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     {
         this.poseIndex = index;
         this.ticksInPose = 0;
-        this.phase = "pose_" + index;
+        this.phase = "pose_" + index + "_warmup";
         this.poseScreenshotTaken = false;
         this.applyPose(client.player, index);
         this.writeMarker("CAMERA_POSE", "index=" + index + ",x=" + client.player.getX() + ",y="
                 + client.player.getY() + ",z=" + client.player.getZ() + ",yaw=" + client.player.getYRot()
                 + ",pitch=" + client.player.getXRot());
+    }
+
+    private void stopClient(Minecraft client)
+    {
+        client.execute(client::stop);
     }
 
     private void calculateSchematicCenter(LitematicaSchematic schematic)
