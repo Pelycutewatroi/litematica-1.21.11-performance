@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/main/resources/assets/litematica/lang/vi_vn.json'
       - 'tools/verify_locale.py'
+      - 'bench/**'
       - '.github/workflows/litematica-locale.yml'
   workflow_dispatch:
 
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - name: Kiểm tra cấu trúc locale và JAR chính thức
@@ -32,8 +33,47 @@ jobs:
             --vietnamese src/main/resources/assets/litematica/lang/vi_vn.json \
             --out locale-output/litematica-fabric-1.21.11-0.26.17-vi.jar | tee locale-verification.txt
           mv locale-verification.txt locale-output/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the test client mod
+        run: ./gradlew -p bench remapJar --no-daemon
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: .bench-cache
+          key: litematica-1.21.11-fabric-0.19.5-linux-x64-${{ hashFiles('bench/client.py') }}
+      - name: Verify the Vietnamese locale in a production client
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-utils xauth
+          python3 -m pip install --disable-pip-version-check nbtlib==2.0.4
+          python3 bench/client.py --cache .bench-cache prepare
+          python3 bench/make_world.py "${{ runner.temp }}/Benchmark"
+          xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 \
+            python3 bench/client.py --cache .bench-cache run \
+              --out locale-output/client \
+              --jar locale-output/litematica-fabric-1.21.11-0.26.17-vi.jar \
+              --world "${{ runner.temp }}/Benchmark" \
+              --mod bench/build/libs/litematica-benchmark-1.0.0.jar \
+              --locale vi_vn --scenario locale --timeout 180
+          grep -F '[LitematicaLocale] LOCALE_SMOKE_PASS' locale-output/client/client.log
+          mv locale-output/client/game/screenshots locale-output/
+          mv locale-output/client/game/litematica-locale-report.tsv locale-output/
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: litematica-1.21.11-0.26.17-vi
-          path: locale-output/
+          path: |
+            locale-output/
+            !locale-output/client/game/**
           if-no-files-found: error
