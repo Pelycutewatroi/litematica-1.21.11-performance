@@ -410,24 +410,40 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
                         continue;
                     }
 
-                    BlockPos posFrom = new BlockPos(box.minX(), box.minY(), box.minZ());
-                    BlockPos posTo   = new BlockPos(box.maxX(), box.maxY(), box.maxZ());
-
 					BlockModelRendererSchematic.enableCache();
 
-                    for (BlockPos posMutable : BlockPos.MutableBlockPos.betweenClosed(posFrom, posTo))
-                    {
-                        // Fluid models and the overlay use the VertexConsumer#vertex(x, y, z) method.
-                        // Fluid rendering and the overlay do not use the MatrixStack.
-                        // Block models use the VertexConsumer#quad() method, and they use the MatrixStack.
-                        matrixStack.pushPose();
-                        matrixStack.translate(posMutable.getX() & 0xF, posMutable.getY() - bottomY, posMutable.getZ() & 0xF);
+					int minSectionY = box.minY() >> 4;
+					int maxSectionY = box.maxY() >> 4;
 
-//                        this.renderBlocksAndOverlay(posMutable, data, allocators, tileEntities, usedLayers, matrixStack);
-                        this.renderBlocksAndOverlay(posMutable, data, chunkMeshData, pack, usedBlockLayers, usedRenderLayers, matrixStack, visGraph);
+					for (int sectionY = minSectionY; sectionY <= maxSectionY; ++sectionY)
+					{
+						int sectionMinY = Math.max(box.minY(), sectionY << 4);
+						int sectionMaxY = Math.min(box.maxY(), (sectionY << 4) + 15);
 
-                        matrixStack.popPose();
-                    }
+						// Keep sections with client-only blocks so mismatch overlays remain visible.
+						if (this.schematicWorldView.hasOnlyAirInSection(sectionMinY) &&
+							this.clientWorldView.hasOnlyAirInSection(sectionMinY))
+						{
+							continue;
+						}
+
+						BlockPos posFrom = new BlockPos(box.minX(), sectionMinY, box.minZ());
+						BlockPos posTo   = new BlockPos(box.maxX(), sectionMaxY, box.maxZ());
+
+						for (BlockPos posMutable : BlockPos.MutableBlockPos.betweenClosed(posFrom, posTo))
+						{
+							// Fluid models and the overlay use the VertexConsumer#vertex(x, y, z) method.
+							// Fluid rendering and the overlay do not use the MatrixStack.
+							// Block models use the VertexConsumer#quad() method, and they use the MatrixStack.
+							matrixStack.pushPose();
+							matrixStack.translate(posMutable.getX() & 0xF, posMutable.getY() - bottomY, posMutable.getZ() & 0xF);
+
+//							this.renderBlocksAndOverlay(posMutable, data, allocators, tileEntities, usedLayers, matrixStack);
+							this.renderBlocksAndOverlay(posMutable, data, chunkMeshData, pack, usedBlockLayers, usedRenderLayers, matrixStack, visGraph);
+
+							matrixStack.popPose();
+						}
+					}
 
 	                BlockModelRendererSchematic.disableCache();
                 }
