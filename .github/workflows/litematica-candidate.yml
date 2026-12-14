@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, targeted, sections, full]
+        options: [smoke, targeted, sections, mismatch-overlay, full]
         default: smoke
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
         env:
           BENCH_MODE: ${{ inputs.mode || 'smoke' }}
         run: |
-          python3 -m pip install --disable-pip-version-check nbtlib==2.0.4
+          python3 -m pip install --disable-pip-version-check nbtlib==2.0.4 pillow==12.0.0
           repeats=1
           if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
           if [[ "$BENCH_MODE" == targeted ]]; then repeats=3; fi

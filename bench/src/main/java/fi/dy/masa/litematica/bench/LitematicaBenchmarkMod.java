@@ -17,6 +17,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 import fi.dy.masa.litematica.data.DataManager;
@@ -266,6 +267,19 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             this.phase = "cold_load";
             this.writeMarker("LOAD_STARTED", "path=" + this.schematicPath);
 
+            if ("mismatch-overlay".equals(this.scenario))
+            {
+                BlockPos mismatchPos = new BlockPos(64, 80, 64);
+                boolean changed = client.level.setBlock(mismatchPos, Blocks.STONE.defaultBlockState(), 3);
+                boolean stonePresent = client.level.getBlockState(mismatchPos).is(Blocks.STONE);
+                this.writeMarker("CLIENT_ONLY_BLOCK_VERIFIED", "pos=" + mismatchPos.toShortString()
+                        + ",set_changed=" + changed + ",stone_present=" + stonePresent);
+                if (!stonePresent)
+                {
+                    throw new IllegalStateException("Could not establish client-only stone at " + mismatchPos);
+                }
+            }
+
             LitematicaSchematic schematic = LitematicaSchematic.createFromFile(this.schematicPath.getParent(), this.schematicPath.getFileName().toString());
             if (schematic == null)
             {
@@ -439,6 +453,23 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
 
     private void applyPose(LocalPlayer player, int index)
     {
+        if ("mismatch-overlay".equals(this.scenario))
+        {
+            // Place the overlay probe near the center of the screenshot at a shallow angle.
+            double x = 64.5;
+            double y = 80.0;
+            double z = 94.0;
+            double dx = 64.5 - x;
+            double dy = 80.0 - (y + player.getEyeHeight());
+            double dz = 64.5 - z;
+            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+            player.setPos(x, y, z);
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+            return;
+        }
+
         double radius = Math.max(24.0, Math.min(96.0, Math.max(this.xSize, this.zSize) * 0.8));
         double angle = (Math.PI * 2.0 * index) / CAMERA_POSES;
         double x = this.centerX + Math.cos(angle) * radius;

@@ -28,7 +28,9 @@ printf 'Client CPU affinity: %s\n' "$cpu_set"
 python3 bench/make_world.py "$out/Benchmark"
 python3 bench/make_workloads.py "$out/workloads"
 scenarios=(empty flat-10k)
-if [[ "$mode" == 'sections' ]]; then
+if [[ "$mode" == 'mismatch-overlay' ]]; then
+  scenarios=(mismatch-overlay)
+elif [[ "$mode" == 'sections' ]]; then
   scenarios=(section-gaps-80k)
 elif [[ "$mode" == 'targeted' ]]; then
   scenarios+=(mixed-100k)
@@ -48,7 +50,11 @@ for trial in $(seq 1 "$repeats"); do
       dir="$out/$variant-$scenario-$trial"
       args=(--out "$dir" --world "$out/Benchmark" --mod "$harness" --scenario "$scenario")
       if [[ "$variant" == 'candidate' ]]; then args+=(--jar "$candidate"); fi
-      if [[ "$scenario" != 'empty' ]]; then args+=(--schematic "$out/workloads/$scenario.litematic"); fi
+      if [[ "$scenario" == 'mismatch-overlay' ]]; then
+        args+=(--scenario mismatch-overlay --schematic "$out/workloads/section-gaps-80k.litematic")
+      elif [[ "$scenario" != 'empty' ]]; then
+        args+=(--schematic "$out/workloads/$scenario.litematic")
+      fi
       if ! taskset -c "$cpu_set" xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 \
         python3 bench/client.py --cache "$cache" run "${args[@]}"; then
         tail -100 "$dir/client.log"
@@ -68,3 +74,6 @@ for trial in $(seq 1 "$repeats"); do
   done
 done
 python3 bench/summarize.py "$out"
+if [[ "$mode" == 'mismatch-overlay' ]]; then
+  python3 bench/assert_mismatch_overlay.py "$out"
+fi
