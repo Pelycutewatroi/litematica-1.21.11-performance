@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.LightChunk;
 import net.minecraft.world.level.chunk.LightChunkGetter;
 import net.minecraft.world.level.lighting.LevelLightEngine;
@@ -27,6 +28,7 @@ public class ChunkCacheSchematic implements BlockAndTintGetter, LightChunkGetter
     protected int chunkStartX;
     protected int chunkStartZ;
     protected LevelChunk[][] chunkArray;
+    protected LevelChunk centerChunk;
     protected boolean empty;
 
     public ChunkCacheSchematic(@Nonnull Level worldIn, @Nonnull ClientLevel clientWorld, @Nonnull BlockPos pos, int expand)
@@ -56,6 +58,11 @@ public class ChunkCacheSchematic implements BlockAndTintGetter, LightChunkGetter
                 {
                     this.empty = false;
                 }
+
+                if (cx == chunkX && cz == chunkZ)
+                {
+                    this.centerChunk = chunk;
+                }
             }
         }
     }
@@ -76,6 +83,21 @@ public class ChunkCacheSchematic implements BlockAndTintGetter, LightChunkGetter
     public boolean isEmpty()
     {
         return this.empty;
+    }
+
+    public boolean hasOnlyAirInSection(int blockY)
+    {
+        LevelChunk chunk = this.centerChunk;
+
+        if (chunk == null)
+        {
+            return false;
+        }
+
+        int sectionIndex = chunk.getSectionIndex(blockY);
+        LevelChunkSection[] sections = chunk.getSections();
+
+        return sectionIndex < 0 || sectionIndex >= sections.length || sections[sectionIndex].hasOnlyAir();
     }
 
     @Override
