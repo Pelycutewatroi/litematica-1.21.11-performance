@@ -421,7 +421,8 @@ public class ChunkRendererSchematicVbo implements AutoCloseable
 						int sectionMaxY = Math.min(box.maxY(), (sectionY << 4) + 15);
 
 						// Keep sections with client-only blocks so mismatch overlays remain visible.
-						if (this.schematicWorldView.hasOnlyAirInSection(sectionMinY) &&
+						if (minSectionY != maxSectionY &&
+							this.schematicWorldView.hasOnlyAirInSection(sectionMinY) &&
 							this.clientWorldView.hasOnlyAirInSection(sectionMinY))
 						{
 							continue;

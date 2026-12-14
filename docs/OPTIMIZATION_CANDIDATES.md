@@ -73,3 +73,16 @@ Initial three-run comparison on ordinary workloads, GitHub run [49267704214](htt
 These scenes do not contain fully empty sections inside the placement bounds, so they do not establish the candidate's intended benefit. The flat P95 and first-visible regressions are recorded as guardrails; the section-gap run must show a repeatable initial-build win and the ordinary workloads must be rechecked before keeping any code.
 
 The measurements above use a GitHub-hosted Linux software renderer and do not represent Android or Mali GPU performance. The uniform run used the same runner for each A/B pair, but client CPU affinity had not yet been pinned; the harness now pins subsequent clients to two allowed CPUs and records the affinity.
+
+Section-gap comparison, GitHub run [49272217221](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49272217221), CPUs 0,1 on the same llvmpipe runner, three fresh JVMs per variant:
+
+| Metric | Official | Candidate | Change |
+|---|---:|---:|---:|
+| Median FPS | 1.414 | 1.512 | +6.9% |
+| 1% low FPS | 0.704 | 0.738 | +4.8% |
+| P95 / P99 frame ms | 1228.2 / 1420.0 | 1197.4 / 1354.3 | -2.5% / -4.6% |
+| First visible, median ms | 1881.5 | 1005.0 | -46.6% |
+| Settled, median ms | 7806.8 | 7086.8 | -9.2% |
+| Peak RSS / heap, median MiB | 2332.5 / 916.5 | 2083.1 / 740.3 | -10.7% / -19.2% |
+
+The fixed-pose section-gap screenshot was visually checked and showed matching schematic geometry. Renderer count was 64 in every run. This is promising evidence for the targeted workload, but not enough to accept the candidate: all four screenshot hashes differed due to software-renderer/background variation, and the earlier ordinary flat workload showed a P95 regression of 19.1%. The follow-up adds a single-section fast path to avoid section-cache checks where the box cannot contain vertical gaps. Re-run both `sections` and `targeted` modes on that exact revision before deciding; keep dense/mixed regressions as rejection gates. These results also remain software-renderer-only.
