@@ -18,4 +18,20 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests
-        run: ./gradlew test --no-daemon
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew test --no-daemon 2>&1 | tee gradle-test.log
+            result=${PIPESTATUS[0]}
+            set -e
+            if [[ "$result" -eq 0 ]]; then
+              exit 0
+            fi
+            if grep -Eiq 'status code 429|HTTP 429|429 Too Many Requests' gradle-test.log && [[ "$attempt" -lt 3 ]]; then
+              sleep "$((attempt * 15))"
+              continue
+            fi
+            exit "$result"
+          done
+          exit 1

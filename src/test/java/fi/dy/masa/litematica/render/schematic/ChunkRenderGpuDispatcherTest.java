@@ -14,11 +14,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
-import net.minecraft.world.level.ChunkPos;
-
 class ChunkRenderGpuDispatcherTest
 {
-	private static final long CHUNK_KEY = ChunkPos.asLong(1500, -2400);
+	// Same packed key as ChunkPos.asLong(1500, -2400), without initializing Minecraft classes in JUnit.
+	private static final long CHUNK_KEY = (1500L & 0xFFFFFFFFL) | ((-2400L & 0xFFFFFFFFL) << 32);
 
 	@Test
 	void warmHitDoesNotInvokeFactoryForUncachedChunkKey()
