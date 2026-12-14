@@ -35,7 +35,7 @@ public class ChunkRenderGpuDispatcher
 
 		try
 		{
-			return this.uploaders.computeIfAbsent(index, this.uploaderFactory);
+			return getOrCreateUploader(this.uploaders, index, this.uploaderFactory);
 		}
 		catch (Exception e)
 		{
@@ -46,6 +46,13 @@ public class ChunkRenderGpuDispatcher
 		}
 
 		return null;
+	}
+
+	static <V> V getOrCreateUploader(ConcurrentHashMap<Long, V> uploaders, long index, Function<Long, V> factory)
+	{
+		V existing = uploaders.get(index);
+
+		return existing != null ? existing : uploaders.computeIfAbsent(index, factory);
 	}
 
 	private ChunkRenderGpuUploader createUploader(long index)

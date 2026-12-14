@@ -34,7 +34,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Compile the candidate from the fork source
-        run: ./gradlew remapJar --no-daemon
+        run: ./gradlew test remapJar --no-daemon
       - name: Build the independent production instrumentation mod
         run: ./gradlew -p bench remapJar --no-daemon
       - uses: actions/setup-java@v4
