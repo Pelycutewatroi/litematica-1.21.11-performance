@@ -43,7 +43,11 @@ for trial in $(seq 1 "$repeats"); do
       fi
       grep -F '[LitematicaBench]' "$dir/client.log"
       jfr summary "$dir/measurements/client.jfr" > "$dir/measurements/jfr-summary.txt"
-      jfr print --json --events jdk.GCHeapSummary,jdk.GarbageCollection,jdk.CPULoad,jdk.ThreadCPULoad,jdk.ExecutionSample,jdk.ObjectAllocationSample         "$dir/measurements/client.jfr" > "$dir/measurements/jfr-events.json"
+      # Keep the raw JFR for profiling, but export only compact GC events. Dumping
+      # every allocation sample to JSON expands a 5 MiB recording past 300 MiB
+      # and can consume the entire Actions job timeout during post-processing.
+      jfr print --json --events jdk.GCHeapSummary,jdk.GarbageCollection \
+        "$dir/measurements/client.jfr" > "$dir/measurements/jfr-events.json"
       if [[ -d "$dir/game/screenshots" ]]; then mv "$dir/game/screenshots" "$dir/measurements/"; fi
       if [[ -d "$dir/game/crash-reports" ]]; then mv "$dir/game/crash-reports" "$dir/measurements/"; fi
       rm -r -- "$dir/game"
