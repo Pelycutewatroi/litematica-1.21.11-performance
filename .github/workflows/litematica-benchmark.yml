@@ -58,6 +58,8 @@ jobs:
           {
             uname -a
             lscpu
+            python3 -c 'import os; print("Allowed CPUs:", sorted(os.sched_getaffinity(0)))'
+            taskset -pc $$
             java -version
             if [[ -r /sys/fs/cgroup/cpu.max ]]; then
               cat /sys/fs/cgroup/cpu.max

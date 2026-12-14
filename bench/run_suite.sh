@@ -14,6 +14,16 @@ if [[ ! -f "$harness" ]]; then
   printf 'Không tìm thấy đúng một JAR đo: %s\n' "$harness" >&2
   exit 1
 fi
+if ! command -v taskset >/dev/null 2>&1; then
+  printf 'Không tìm thấy taskset để cố định CPU affinity cho client.\n' >&2
+  exit 1
+fi
+cpu_set=$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:2])))')
+if [[ -z "$cpu_set" ]]; then
+  printf 'Không xác định được CPU affinity cho client.\n' >&2
+  exit 1
+fi
+printf 'Client CPU affinity: %s\n' "$cpu_set"
 
 python3 bench/make_world.py "$out/Benchmark"
 python3 bench/make_workloads.py "$out/workloads"
@@ -37,7 +47,8 @@ for trial in $(seq 1 "$repeats"); do
       args=(--out "$dir" --world "$out/Benchmark" --mod "$harness" --scenario "$scenario")
       if [[ "$variant" == 'candidate' ]]; then args+=(--jar "$candidate"); fi
       if [[ "$scenario" != 'empty' ]]; then args+=(--schematic "$out/workloads/$scenario.litematic"); fi
-      if ! xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1           python3 bench/client.py --cache "$cache" run "${args[@]}"; then
+      if ! taskset -c "$cpu_set" xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 \
+        python3 bench/client.py --cache "$cache" run "${args[@]}"; then
         tail -100 "$dir/client.log"
         exit 1
       fi
