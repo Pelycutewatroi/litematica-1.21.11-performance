@@ -175,14 +175,20 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             Path save = client.gameDirectory.toPath().resolve("saves").resolve("Benchmark").resolve("level.dat");
             System.out.println("[LitematicaBench] WAITING_FOR_WORLD tick=" + tick
                     + " screen=" + (client.screen == null ? "none" : client.screen.getClass().getName())
+                    + " world_property=" + System.getProperty(PREFIX + "world")
                     + " save_exists=" + Files.isRegularFile(save) + " save=" + save);
         }
 
-        if (tick == 240)
+        if (tick >= 240 && !this.fallbackWorldOpenStarted)
         {
             String worldName = System.getProperty(PREFIX + "world");
-            if (worldName != null && client.screen != null
-                    && client.screen.getClass().getSimpleName().equals("TitleScreen"))
+            if (worldName == null)
+            {
+                this.failWorldStartup(client, "litematica.bench.world property is missing");
+                return;
+            }
+
+            if (client.screen != null)
             {
                 Path save = client.gameDirectory.toPath().resolve("saves").resolve(worldName).resolve("level.dat");
                 if (Files.isRegularFile(save))
