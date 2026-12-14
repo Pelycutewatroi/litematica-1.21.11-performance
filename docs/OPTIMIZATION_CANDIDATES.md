@@ -85,4 +85,26 @@ Section-gap comparison, GitHub run [49272217221](https://github.com/Pelycutewatr
 | Settled, median ms | 7806.8 | 7086.8 | -9.2% |
 | Peak RSS / heap, median MiB | 2332.5 / 916.5 | 2083.1 / 740.3 | -10.7% / -19.2% |
 
-The fixed-pose section-gap screenshot was visually checked and showed matching schematic geometry. Renderer count was 64 in every run. This is promising evidence for the targeted workload, but not enough to accept the candidate: all four screenshot hashes differed due to software-renderer/background variation, and the earlier ordinary flat workload showed a P95 regression of 19.1%. The follow-up adds a single-section fast path to avoid section-cache checks where the box cannot contain vertical gaps. Re-run both `sections` and `targeted` modes on that exact revision before deciding; keep dense/mixed regressions as rejection gates. These results also remain software-renderer-only.
+The fixed-pose section-gap screenshot was visually checked and showed matching schematic geometry. Renderer count was 64 in every run. A first reading suggested a strong initial-build win, but a repeat on the fast-path revision did not reproduce the FPS or first-visible improvement. Treat the initial result as runner noise, not an accepted gain. The follow-up targeted run on the same revision is still required to determine whether the fast path removes the ordinary flat-workload regression. These results remain software-renderer-only.
+
+Fast-path section-gap repeat, GitHub run [49275338182](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49275338182), CPUs 0,1, three fresh JVMs per variant:
+
+| Metric | Official | Candidate | Change |
+|---|---:|---:|---:|
+| Median FPS | 2.044 | 2.044 | +0.03% |
+| 1% low FPS | 1.131 | 1.175 | +3.9% |
+| P95 / P99 frame ms | 590.2 / 884.0 | 578.0 / 899.3 | -2.1% / +1.7% |
+| First visible, median ms | 690.5 | 698.8 | +1.2% slower |
+| Settled, median ms | 5492.9 | 5094.3 | -7.3% |
+| Peak RSS / heap, median MiB | 2267.0 / 886.1 | 2002.7 / 694.7 | -11.7% / -21.6% |
+
+The settled-time and memory differences are useful but do not meet the repeatable frame-performance gate by themselves. Screenshot pose 0 was visually checked; schematic geometry matched. Do not accept this candidate unless the targeted and full workload gates also pass.
+
+## Other profile-driven hypotheses (not implemented)
+
+- Cache visible chunk lists or reduce comparator/list allocation in `SchematicPlacementManager.getAndUpdateVisibleChunks`; preserve exact chunk membership and priority ordering.
+- Check frustum bounds before creating a new schematic renderer in `WorldRendererSchematic.setupTerrain`; preserve lifecycle handling for existing renderers and add-on hooks.
+- Coalesce duplicate rebuild requests by chunk in `ChunkRenderDispatcherLitematica`; test dirty updates arriving while work is pending or running.
+- Bound or release idle scratch/native buffers in `ChunkRenderDispatcherBuffers`; measure RSS and rebuild cost across repeated world load/unload cycles.
+
+These remain hypotheses until an isolated code change is profiled and A/B tested. Do not combine them with the section-skip candidate.
