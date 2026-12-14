@@ -273,6 +273,8 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY.setBooleanValue(true);
                 Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY_CULLING.setBooleanValue(false);
                 Configs.Visuals.SCHEMATIC_OVERLAY_TYPE_EXTRA.setBooleanValue(true);
+                Configs.Visuals.SCHEMATIC_OVERLAY_ENABLE_SIDES.setBooleanValue(true);
+                Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.setBooleanValue(true);
                 BlockPos mismatchPos = new BlockPos(64, 80, 64);
                 boolean changed = client.level.setBlock(mismatchPos, Blocks.STONE.defaultBlockState(), 3);
                 boolean stonePresent = client.level.getBlockState(mismatchPos).is(Blocks.STONE);
@@ -285,7 +287,9 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 this.writeMarker("EXTRA_OVERLAY_CONFIG_VERIFIED", "enabled="
                         + Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY.getBooleanValue()
                         + ",culling=" + Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY_CULLING.getBooleanValue()
-                        + ",extra=" + Configs.Visuals.SCHEMATIC_OVERLAY_TYPE_EXTRA.getBooleanValue());
+                        + ",extra=" + Configs.Visuals.SCHEMATIC_OVERLAY_TYPE_EXTRA.getBooleanValue()
+                        + ",sides=" + Configs.Visuals.SCHEMATIC_OVERLAY_ENABLE_SIDES.getBooleanValue()
+                        + ",through=" + Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.getBooleanValue());
             }
 
             LitematicaSchematic schematic = LitematicaSchematic.createFromFile(this.schematicPath.getParent(), this.schematicPath.getFileName().toString());

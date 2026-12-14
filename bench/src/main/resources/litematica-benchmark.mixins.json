@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "fi.dy.masa.litematica.bench.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ProbeOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

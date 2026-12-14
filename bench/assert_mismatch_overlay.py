@@ -22,7 +22,8 @@ def load_trial(root: Path, variant: str) -> Path:
     required = (
         "CLIENT_ONLY_BLOCK_VERIFIED",
         "stone_present=true",
-        "EXTRA_OVERLAY_CONFIG_VERIFIED scenario=mismatch-overlay enabled=true,culling=false,extra=true",
+        "EXTRA_OVERLAY_CONFIG_VERIFIED scenario=mismatch-overlay enabled=true,culling=false,extra=true,sides=true,through=true",
+        "PROBE_OVERLAY_RENDERED pos=64,80,64,type=EXTRA,quad_buffer=true",
         "SCHEMATIC_LOADED scenario=mismatch-overlay blocks=81920",
         "SETTLED scenario=mismatch-overlay",
         "SCREENSHOT_REQUESTED scenario=mismatch-overlay",

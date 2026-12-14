@@ -5,6 +5,9 @@
   "name": "Litematica Benchmark Harness",
   "description": "Deterministic client workload and frame telemetry for Litematica 0.26.17.",
   "environment": "client",
+  "mixins": [
+    "litematica-benchmark.mixins.json"
+  ],
   "entrypoints": {
     "client": [
       "fi.dy.masa.litematica.bench.LitematicaBenchmarkMod"
