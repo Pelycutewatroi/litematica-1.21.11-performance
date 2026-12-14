@@ -44,15 +44,14 @@ def pack_states(values: list[int], bits: int) -> tag.LongArray:
     return tag.LongArray(signed_words)
 
 
+def vector(x: int, y: int, z: int) -> tag.Compound:
+    return tag.Compound({"x": tag.Int(x), "y": tag.Int(y), "z": tag.Int(z)})
+
+
 def packed_block_entity(x: int, y: int, z: int, block_id: str) -> tag.Compound:
-    return tag.Compound(
-        {
-            "Id": tag.String(block_id),
-            "x": tag.Int(x),
-            "y": tag.Int(y),
-            "z": tag.Int(z),
-        }
-    )
+    data = vector(x, y, z)
+    data["id"] = tag.String(block_id)
+    return data
 
 
 def make_region(
@@ -79,8 +78,8 @@ def make_region(
             "BlockStatePalette": tag.List[tag.Compound](palette_states),
             "BlockStates": pack_states(values, bits),
             "TileEntities": tag.List[tag.Compound](block_entities or []),
-            "Position": tag.IntArray(list(position)),
-            "Size": tag.IntArray([sx, sy, sz]),
+            "Position": vector(*position),
+            "Size": vector(sx, sy, sz),
         }
     )
     info = {
@@ -113,8 +112,7 @@ def metadata(name: str, regions: list[dict[str, object]], block_count: int) -> t
             "TotalBlocks": tag.Int(block_count),
             "TimeCreated": tag.Long(timestamp),
             "TimeModified": tag.Long(timestamp),
-            "EnclosingSize": tag.IntArray(extent),
-            "FileType": tag.String("LITEMATICA"),
+            "EnclosingSize": vector(*extent),
             "MinecraftDataVersion": tag.Int(MINECRAFT_DATA_VERSION),
             "SchematicVersion": tag.Int(SCHEMATIC_VERSION),
             "IsModified": tag.Byte(0),
@@ -139,7 +137,7 @@ def save(path: Path, name: str, regions: dict[str, tuple[tag.Compound, dict[str,
     report = {
         "file": path.name,
         "block_count": block_count,
-        "extents": metadata(name, region_info, block_count)["EnclosingSize"].unpack(),
+        "extents": {axis: int(root["Metadata"]["EnclosingSize"][axis]) for axis in "xyz"},
         "regions": {
             key: value[1] for key, value in regions.items()
         },

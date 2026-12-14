@@ -99,6 +99,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
         this.lastWorldTick = client.level.getGameTime();
         if (this.phase.equals("settling"))
         {
+            this.applyPose(client.player, 0);
             this.waitingTicks++;
             if (this.isSettled(this.lastSnapshot))
             {
@@ -377,7 +378,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
         double z = this.centerZ + Math.sin(angle) * radius;
         double y = this.centerY + Math.max(12.0, this.ySize * 0.75);
         double dx = this.centerX - x;
-        double dy = this.centerY + 64.0 - y;
+        double dy = this.centerY - y - player.getEyeHeight();
         double dz = this.centerZ - z;
         double horizontal = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
