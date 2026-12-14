@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "litematica_bench",
+  "version": "${version}",
+  "name": "Litematica Benchmark Harness",
+  "description": "Deterministic client workload and frame telemetry for Litematica 0.26.17.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "fi.dy.masa.litematica.bench.LitematicaBenchmarkMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.11",
+    "fabric-api": "*",
+    "litematica": "0.26.17"
+  }
+}
