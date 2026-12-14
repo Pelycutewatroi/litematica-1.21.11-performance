@@ -1,0 +1,58 @@
+name: Litematica 1.21.11 benchmark
+on:
+  push:
+    branches: [benchmark/1.21.11]
+    paths:
+      - 'bench/**'
+      - '.github/workflows/litematica-benchmark.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: litematica-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      BENCH_CACHE: ${{ runner.temp }}/litematica-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.BENCH_CACHE }}
+          key: litematica-1.21.11-fabric-0.19.5-linux-x64-${{ hashFiles('bench/client.py') }}
+      - name: Install the software renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-utils mesa-vulkan-drivers vulkan-tools xauth
+      - name: Record the runner and rendering backend
+        run: |
+          mkdir -p benchmark-output
+          {
+            uname -a
+            lscpu
+            java -version
+            cat /sys/fs/cgroup/cpu.max
+            xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+            vulkaninfo --summary
+          } > benchmark-output/runner.txt 2>&1
+      - name: Verify and cache the official production client
+        run: |
+          python3 bench/client.py --cache "$BENCH_CACHE" prepare
+          sha256sum "$BENCH_CACHE"/mods/*.jar > benchmark-output/production-jars.sha256
+      - name: Keep runner identity and checksums
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: litematica-runner-preflight
+          path: benchmark-output/
+          if-no-files-found: error
