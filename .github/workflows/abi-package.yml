@@ -1,5 +1,7 @@
 name: Renderer ABI and package integrity
 on:
+  push:
+    branches: [candidate/abi-package-check]
   workflow_dispatch:
 
 permissions:
