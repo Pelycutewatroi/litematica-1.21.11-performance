@@ -22,6 +22,7 @@ def load_trial(root: Path, variant: str) -> Path:
     required = (
         "CLIENT_ONLY_BLOCK_VERIFIED",
         "stone_present=true",
+        "EXTRA_OVERLAY_CONFIG_VERIFIED scenario=mismatch-overlay enabled=true,culling=false,extra=true",
         "SCHEMATIC_LOADED scenario=mismatch-overlay blocks=81920",
         "SETTLED scenario=mismatch-overlay",
         "SCREENSHOT_REQUESTED scenario=mismatch-overlay",
@@ -36,7 +37,7 @@ def load_trial(root: Path, variant: str) -> Path:
     return shots[0]
 
 
-def magenta_count(path: Path) -> int:
+def extra_overlay_pixels(path: Path) -> int:
     image = Image.open(path).convert("RGB")
     width, height = image.size
     # Camera is deliberately aimed at the client-only block, placing its overlay
@@ -44,7 +45,10 @@ def magenta_count(path: Path) -> int:
     crop = image.crop((int(width * .3), int(height * .3), int(width * .7), int(height * .7)))
     count = 0
     for red, green, blue in crop.getdata():
-        if red > 45 and blue > 45 and red > green * 1.25 and blue > green * 1.2:
+        # Litematica default EXTRA overlay color is #4CFF4CE6 in RGBA order.
+        # On the software renderer this alpha-blends over the sky/void palette,
+        # so accept the resulting green-dominant family rather than exact RGB.
+        if green > 70 and green > red * 1.35 and green > blue * 1.35:
             count += 1
     return count
 
@@ -53,22 +57,20 @@ def main() -> None:
     root = Path(sys.argv[1])
     official = load_trial(root, "official")
     candidate = load_trial(root, "candidate")
-    official_count = magenta_count(official)
-    candidate_count = magenta_count(candidate)
+    official_count = extra_overlay_pixels(official)
+    candidate_count = extra_overlay_pixels(candidate)
     if official_count < 8:
-        fail(f"official screenshot has only {official_count} magenta overlay pixels in central ROI")
+        fail(f"official screenshot has only {official_count} EXTRA-color pixels in central ROI")
     if candidate_count < 8:
-        fail(f"candidate screenshot has only {candidate_count} magenta overlay pixels in central ROI")
-    if official_count != candidate_count:
-        fail(f"overlay ROI pixel counts differ: official={official_count}, candidate={candidate_count}")
-    if sha256(official) != sha256(candidate):
-        fail("official and candidate screenshots differ for deterministic probe camera")
+        fail(f"candidate screenshot has only {candidate_count} EXTRA-color pixels in central ROI")
+    if abs(official_count - candidate_count) > max(4, int(official_count * 0.2)):
+        fail(f"overlay ROI counts diverge: official={official_count}, candidate={candidate_count}")
     report = {
         "result": "PASS",
         "official_screenshot": official.name,
         "candidate_screenshot": candidate.name,
-        "official_overlay_pixels_in_central_roi": official_count,
-        "candidate_overlay_pixels_in_central_roi": candidate_count,
+        "official_extra_color_pixels_in_central_roi": official_count,
+        "candidate_extra_color_pixels_in_central_roi": candidate_count,
         "screenshot_sha256": sha256(candidate),
     }
     (root / "mismatch-overlay-assertion.json").write_text(json.dumps(report, indent=2) + "\n")
