@@ -1,0 +1,84 @@
+name: Litematica renderer candidate comparison
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Bộ workload
+        type: choice
+        options: [smoke, full]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: litematica-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    env:
+      BENCH_CACHE: ${{ github.workspace }}/.bench-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Compile the candidate from the fork source
+        run: ./gradlew remapJar --no-daemon
+      - name: Build the independent production instrumentation mod
+        run: ./gradlew -p bench remapJar --no-daemon
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.BENCH_CACHE }}
+          key: litematica-1.21.11-fabric-0.19.5-linux-x64-${{ hashFiles('bench/client.py') }}
+      - name: Install the software renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-utils mesa-vulkan-drivers vulkan-tools xauth
+      - name: Record runner identity
+        run: |
+          mkdir -p candidate-output
+          { uname -a; lscpu; java -version; xvfb-run -a -s '-screen 0 1280x720x24' env LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B; } > candidate-output/runner.txt 2>&1
+      - name: Verify official client and package ABI-preserving candidate
+        run: |
+          python3 bench/client.py --cache "$BENCH_CACHE" prepare
+          compiled=$(find build/libs -maxdepth 1 -name 'litematica-fabric-1.21.11-0.26.17.jar' -print -quit)
+          python3 package_candidate.py \
+            --official "$BENCH_CACHE/mods/litematica.jar" \
+            --compiled "$compiled" \
+            --output candidate-output/litematica-overlay-cull.jar \
+            --class fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo \
+            > candidate-output/package.json
+          sha256sum "$BENCH_CACHE"/mods/*.jar candidate-output/litematica-overlay-cull.jar > candidate-output/jars.sha256
+      - name: Compare official and candidate in fresh client JVMs
+        env:
+          BENCH_MODE: ${{ inputs.mode || 'smoke' }}
+        run: |
+          python3 -m pip install --disable-pip-version-check nbtlib==2.0.4
+          repeats=1
+          if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
+          bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-overlay-cull.jar"
+      - name: Upload comparison, logs, JFR and fixed-pose screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: litematica-candidate-${{ github.run_id }}
+          path: |
+            candidate-output/
+            !candidate-output/**/game/**
+            !candidate-output/Benchmark/**
+          if-no-files-found: warn
