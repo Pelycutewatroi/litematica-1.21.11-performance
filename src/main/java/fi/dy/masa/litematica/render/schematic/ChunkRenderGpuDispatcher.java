@@ -1,6 +1,7 @@
 package fi.dy.masa.litematica.render.schematic;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import net.minecraft.world.level.ChunkPos;
 
@@ -14,6 +15,7 @@ public class ChunkRenderGpuDispatcher
 	protected final ConcurrentHashMap<Long, ChunkRenderGpuUploader> uploaders;
 	protected final WorldSchematic world;
 	protected final IWorldSchematicRenderer renderer;
+	private final Function<Long, ChunkRenderGpuUploader> uploaderFactory = this::createUploader;
 
 	protected ChunkRenderGpuDispatcher(WorldSchematic world, IWorldSchematicRenderer renderer)
 	{
@@ -33,13 +35,7 @@ public class ChunkRenderGpuDispatcher
 
 		try
 		{
-			return this.uploaders.computeIfAbsent(index, key -> {
-				ChunkRenderGpuUploader uploader = new ChunkRenderGpuUploader(this.world, this.renderer);
-
-				uploader.setPosition(cx << 4, this.world.getMinY(), cz << 4);
-
-				return uploader;
-			});
+			return this.uploaders.computeIfAbsent(index, this.uploaderFactory);
 		}
 		catch (Exception e)
 		{
@@ -50,6 +46,14 @@ public class ChunkRenderGpuDispatcher
 		}
 
 		return null;
+	}
+
+	private ChunkRenderGpuUploader createUploader(long index)
+	{
+		ChunkRenderGpuUploader uploader = new ChunkRenderGpuUploader(this.world, this.renderer);
+		uploader.setPosition(ChunkPos.getX(index) << 4, this.world.getMinY(), ChunkPos.getZ(index) << 4);
+
+		return uploader;
 	}
 
 	protected void removeUploader(final int cx, final int cz)
