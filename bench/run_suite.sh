@@ -18,6 +18,9 @@ fi
 python3 bench/make_world.py "$out/Benchmark"
 python3 bench/make_workloads.py "$out/workloads"
 scenarios=(empty flat-10k)
+if [[ "$mode" == 'targeted' ]]; then
+  scenarios+=(mixed-100k)
+fi
 if [[ "$mode" == 'full' ]]; then
   scenarios+=(mixed-100k dense-500k sparse-1m)
 fi

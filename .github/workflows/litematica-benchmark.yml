@@ -10,7 +10,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, full]
+        options: [smoke, targeted, full]
         default: full
 
 permissions:
@@ -77,7 +77,7 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check nbtlib==2.0.4
           repeats=1
-          if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
+          if [[ "$BENCH_MODE" == full || "$BENCH_MODE" == targeted ]]; then repeats=3; fi
           bench/run_suite.sh "$BENCH_CACHE" benchmark-output "$repeats" "$BENCH_MODE"
       - name: Keep runner identity, raw measurements and profiling
         if: always()
