@@ -174,7 +174,7 @@ def run_client(args):
         "-XX:NativeMemoryTracking=summary", "-XX:+StartAttachListener",
         f"-XX:StartFlightRecording=filename={outputs / 'client.jfr'},settings=profile,dumponexit=true,maxsize=96m",
         "-Djava.awt.headless=true",
-        f"-Dlitematica.bench.output={outputs}",
+        f"-Dlitematica.bench.output={outputs / 'frames.csv'}",
         f"-Dlitematica.bench.scenario={args.scenario}",
     ]
     if args.schematic:
