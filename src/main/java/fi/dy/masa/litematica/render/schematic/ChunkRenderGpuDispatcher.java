@@ -1,6 +1,7 @@
 package fi.dy.masa.litematica.render.schematic;
 
-import java.util.function.LongFunction;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
@@ -13,15 +14,17 @@ import fi.dy.masa.litematica.world.WorldSchematic;
 
 public class ChunkRenderGpuDispatcher
 {
-	// WorldRenderer drains schematic chunk work synchronously on the render thread.
-	protected final Long2ObjectOpenHashMap<ChunkRenderGpuUploader> uploaders;
+	protected final ConcurrentHashMap<Long, ChunkRenderGpuUploader> uploaders;
 	protected final WorldSchematic world;
 	protected final IWorldSchematicRenderer renderer;
-	private final LongFunction<ChunkRenderGpuUploader> uploaderFactory = this::createUploader;
+	private final Function<Long, ChunkRenderGpuUploader> uploaderFactory = this::createUploader;
+	// Only boxed keys are cached here; uploader values remain authoritative in the protected map.
+	private final Long2ObjectOpenHashMap<Long> boxedUploaderKeys;
 
 	protected ChunkRenderGpuDispatcher(WorldSchematic world, IWorldSchematicRenderer renderer)
 	{
-		this.uploaders = new Long2ObjectOpenHashMap<>(1024, 0.9f);
+		this.uploaders = new ConcurrentHashMap<>(1024, 0.9f, 2);
+		this.boxedUploaderKeys = new Long2ObjectOpenHashMap<>(1024, 0.9f);
 		this.world = world;
 		this.renderer = renderer;
 	}
@@ -37,7 +40,8 @@ public class ChunkRenderGpuDispatcher
 
 		try
 		{
-			return getOrCreateUploader(this.uploaders, index, this.uploaderFactory);
+			Long boxedIndex = getOrCreateBoxedKey(this.boxedUploaderKeys, index);
+			return getOrCreateUploader(this.uploaders, boxedIndex, this.uploaderFactory);
 		}
 		catch (Exception e)
 		{
@@ -50,23 +54,26 @@ public class ChunkRenderGpuDispatcher
 		return null;
 	}
 
-	static <V> V getOrCreateUploader(Long2ObjectOpenHashMap<V> uploaders, long index, LongFunction<? extends V> factory)
+	static Long getOrCreateBoxedKey(Long2ObjectOpenHashMap<Long> boxedKeys, long index)
 	{
-		V existing = uploaders.get(index);
+		Long existing = boxedKeys.get(index);
 
 		if (existing != null)
 		{
 			return existing;
 		}
 
-		V created = factory.apply(index);
-
-		if (created != null)
-		{
-			uploaders.put(index, created);
-		}
+		Long created = index;
+		boxedKeys.put(index, created);
 
 		return created;
+	}
+
+	static <V> V getOrCreateUploader(ConcurrentHashMap<Long, V> uploaders, Long index, Function<Long, ? extends V> factory)
+	{
+		V existing = uploaders.get(index);
+
+		return existing != null ? existing : uploaders.computeIfAbsent(index, factory);
 	}
 
 	private ChunkRenderGpuUploader createUploader(long index)
@@ -84,6 +91,7 @@ public class ChunkRenderGpuDispatcher
 		try
 		{
 			ChunkRenderGpuUploader oldUploader = this.uploaders.remove(index);
+			this.boxedUploaderKeys.remove(index);
 
 			if (oldUploader != null)
 			{
@@ -110,5 +118,6 @@ public class ChunkRenderGpuDispatcher
 		}
 
 		this.uploaders.clear();
+		this.boxedUploaderKeys.clear();
 	}
 }
