@@ -108,6 +108,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     private final BlockEntityRenderDispatcher blockEntityRenderManager;
     private BlockRenderDispatcher blockRenderManager;
     private final BlockModelRendererSchematic blockModelRenderer;
+    private DynamicUniforms.Transform[] overlayTransforms;
 //    private final Set<BlockEntity> blockEntities;
     private final List<ChunkRendererSchematicVbo> renderInfos;
     private SchematicRenderState schematicRenderState;
@@ -1057,9 +1058,25 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
     {
         if (RenderSystem.isOnRenderThread())
         {
-            Vector4f colorMod = new Vector4f(1f, 1f, 1f, 1f);
-            Vector3f modelOffset = new Vector3f();
-            Matrix4f texMatrix = new Matrix4f();
+            if (this.overlayTransforms == null)
+            {
+                // writeTransforms serializes these values immediately into the mapped uniform buffer.
+                // Keep the model-view reference live because the matrix stack changes per chunk.
+                this.overlayTransforms = new DynamicUniforms.Transform[] {
+                        new DynamicUniforms.Transform(RenderSystem.getModelViewMatrix(),
+                                                      new Vector4f(1f, 1f, 1f, 1f),
+                                                      new Vector3f(),
+                                                      new Matrix4f())
+                };
+            }
+
+            DynamicUniforms.Transform transform = this.overlayTransforms[0];
+            Vector4f colorMod = (Vector4f) transform.colorModulator();
+            Vector3f modelOffset = (Vector3f) transform.modelOffset();
+            Matrix4f texMatrix = (Matrix4f) transform.textureMatrix();
+            colorMod.set(1f, 1f, 1f, 1f);
+            modelOffset.zero();
+            texMatrix.identity();
 
             if (useOffset)
             {
@@ -1068,8 +1085,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
 
             if (useColor)
             {
-                float[] rgba = {ARGB.redFloat(color), ARGB.greenFloat(color), ARGB.blueFloat(color), ARGB.alphaFloat(color)};
-                colorMod.set(rgba);
+                colorMod.set(ARGB.redFloat(color), ARGB.greenFloat(color), ARGB.blueFloat(color), ARGB.alphaFloat(color));
             }
 
             RenderTarget mainFb = RenderUtils.fb();
@@ -1098,12 +1114,7 @@ public class WorldRendererSchematic implements IWorldSchematicRenderer
                 indexType = buffers.getIndexType();
             }
 
-            GpuBufferSlice gpuSlice = RenderSystem.getDynamicUniforms()
-                                                  .writeTransform(
-                                                          RenderSystem.getModelViewMatrix(),
-                                                          colorMod,
-                                                          modelOffset,
-                                                          texMatrix);
+            GpuBufferSlice gpuSlice = RenderSystem.getDynamicUniforms().writeTransforms(this.overlayTransforms)[0];
 
             // Attach Frame buffers
             try (RenderPass pass = RenderSystem.getDevice()

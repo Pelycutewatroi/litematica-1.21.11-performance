@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, full]
+        options: [smoke, targeted, full]
         default: smoke
 
 permissions:
@@ -60,10 +60,10 @@ jobs:
           python3 package_candidate.py \
             --official "$BENCH_CACHE/mods/litematica.jar" \
             --compiled "$compiled" \
-            --output candidate-output/litematica-overlay-cull.jar \
-            --class fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo \
+            --output candidate-output/litematica-render-candidate.jar \
+            --class fi.dy.masa.litematica.render.schematic.WorldRendererSchematic \
             > candidate-output/package.json
-          sha256sum "$BENCH_CACHE"/mods/*.jar candidate-output/litematica-overlay-cull.jar > candidate-output/jars.sha256
+          sha256sum "$BENCH_CACHE"/mods/*.jar candidate-output/litematica-render-candidate.jar > candidate-output/jars.sha256
       - name: Compare official and candidate in fresh client JVMs
         env:
           BENCH_MODE: ${{ inputs.mode || 'smoke' }}
@@ -71,7 +71,8 @@ jobs:
           python3 -m pip install --disable-pip-version-check nbtlib==2.0.4
           repeats=1
           if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
-          bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-overlay-cull.jar"
+          if [[ "$BENCH_MODE" == targeted ]]; then repeats=3; fi
+          bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-render-candidate.jar"
       - name: Upload comparison, logs, JFR and fixed-pose screenshots
         if: always()
         uses: actions/upload-artifact@v4
