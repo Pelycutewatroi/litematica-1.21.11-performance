@@ -96,7 +96,7 @@ Section-gap comparison, GitHub run [49272217221](https://github.com/Pelycutewatr
 | Settled, median ms | 7806.8 | 7086.8 | -9.2% |
 | Peak RSS / heap, median MiB | 2332.5 / 916.5 | 2083.1 / 740.3 | -10.7% / -19.2% |
 
-The fixed-pose section-gap screenshot was visually checked and showed matching schematic geometry. Renderer count was 64 in every run. A first reading suggested a strong initial-build win, but a repeat on the fast-path revision did not reproduce the FPS or first-visible improvement. Treat the initial result as runner noise, not an accepted gain. The follow-up targeted run on the same revision is still required to determine whether the fast path removes the ordinary flat-workload regression. These results remain software-renderer-only.
+The fixed-pose section-gap screenshot was visually checked and showed matching schematic geometry. Renderer count was 64 in every run. A first reading suggested a strong initial-build win, but a repeat on the fast-path revision did not reproduce the FPS or first-visible improvement. Treat the initial result as runner noise, not an accepted gain. The targeted follow-up below also failed the ordinary-workload regression gate. These results remain software-renderer-only.
 
 Fast-path section-gap repeat, GitHub run [49275338182](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49275338182), CPUs 0,1, three fresh JVMs per variant:
 
@@ -109,7 +109,22 @@ Fast-path section-gap repeat, GitHub run [49275338182](https://github.com/Pelycu
 | Settled, median ms | 5492.9 | 5094.3 | -7.3% |
 | Peak RSS / heap, median MiB | 2267.0 / 886.1 | 2002.7 / 694.7 | -11.7% / -21.6% |
 
-The settled-time and memory differences are useful but do not meet the repeatable frame-performance gate by themselves. Screenshot pose 0 was visually checked; schematic geometry matched. Do not accept this candidate unless the targeted and full workload gates also pass.
+The settled-time and memory differences are useful but do not meet the repeatable frame-performance gate by themselves. Screenshot pose 0 was visually checked; schematic geometry matched.
+
+Targeted repeat, GitHub run [49277258885](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49277258885), exact code SHA `3f07e27bb99cf8358ec10e1f9b13b04a3f139396`, CPUs 0,1, three fresh JVMs per variant:
+
+| Workload | Metric | Official | Candidate | Change |
+|---|---:|---:|---:|---:|
+| Empty | median FPS | 11.675 | 11.515 | -1.4% |
+| Empty | P95 frame ms | 135.2 | 147.3 | +8.9% worse |
+| Flat 10k | median FPS | 3.386 | 3.537 | +4.5% |
+| Flat 10k | P95 frame ms | 554.6 | 501.3 | -9.6% |
+| Flat 10k | first visible / settled ms | 503 / 3707 | 1163 / 4569 | first visible +131%, settled +23% slower |
+| Mixed 100k | median FPS / 1% low | 0.906 / 0.501 | 0.857 / 0.471 | -5.4% / -6.0% |
+| Mixed 100k | P95 / P99 frame ms | 1405.9 / 1995.4 | 1918.1 / 2125.2 | +36.4% / +6.5% worse |
+| Mixed 100k | peak RSS / heap MiB | 2162 / 763 | 2194 / 896 | +1.5% / +17.5% |
+
+Renderer count matched at 49. The frame-time and initial-build regressions are material; reject Candidate 4 from the performance build. The separate full-workload run is being collected for corroboration, not as a reason to waive this failure.
 
 ## Other profile-driven hypotheses (not implemented)
 
