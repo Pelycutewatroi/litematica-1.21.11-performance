@@ -59,4 +59,17 @@ Peak RSS/heap differences varied by workload and did not show a consistent memor
 
 The existing `sparse-1m` workload has 50% occupancy in every section and does not exercise this optimization. A new `section-gaps-80k` workload (five 128x128 layers separated vertically by empty sections) and a 3-run `sections` mode were added to the benchmark harness. Correctness gate: fixed-pose geometry and mismatch overlays remain identical, all trials complete. Performance gate: at least 5% repeatable improvement in load/first-visible or frame metrics, with no regression on mixed/dense workloads. Branch: `candidate/skip-empty-sections-profiled`.
 
+Initial three-run comparison on ordinary workloads, GitHub run [49267704214](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49267704214), CPUs 0,1 on llvmpipe:
+
+| Workload | Metric | Official | Candidate | Change |
+|---|---:|---:|---:|---:|
+| Flat 10k | median FPS | 8.503 | 8.322 | -2.1% |
+| Flat 10k | P95 frame ms | 166.1 | 197.7 | +19.1% worse |
+| Flat 10k | first visible / settled ms | 183 / 2224 | 538 / 1935 | first visible regressed; settled improved |
+| Mixed 100k | median FPS | 1.853 | 1.858 | +0.3% |
+| Mixed 100k | P95 / P99 frame ms | 664 / 961 | 645 / 1002 | -2.8% / +4.3% |
+| Mixed 100k | first visible / settled ms | 787 / 5066 | 585 / 4987 | -25.7% / -1.6% |
+
+These scenes do not contain fully empty sections inside the placement bounds, so they do not establish the candidate's intended benefit. The flat P95 and first-visible regressions are recorded as guardrails; the section-gap run must show a repeatable initial-build win and the ordinary workloads must be rechecked before keeping any code.
+
 The measurements above use a GitHub-hosted Linux software renderer and do not represent Android or Mali GPU performance. The uniform run used the same runner for each A/B pair, but client CPU affinity had not yet been pinned; the harness now pins subsequent clients to two allowed CPUs and records the affinity.
