@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.data.SchematicHolder;
+import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.render.LitematicaRenderer;
 import fi.dy.masa.litematica.render.IWorldSchematicRenderer;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
@@ -269,6 +270,9 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
 
             if ("mismatch-overlay".equals(this.scenario))
             {
+                Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY.setBooleanValue(true);
+                Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY_CULLING.setBooleanValue(false);
+                Configs.Visuals.SCHEMATIC_OVERLAY_TYPE_EXTRA.setBooleanValue(true);
                 BlockPos mismatchPos = new BlockPos(64, 80, 64);
                 boolean changed = client.level.setBlock(mismatchPos, Blocks.STONE.defaultBlockState(), 3);
                 boolean stonePresent = client.level.getBlockState(mismatchPos).is(Blocks.STONE);
@@ -278,6 +282,10 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 {
                     throw new IllegalStateException("Could not establish client-only stone at " + mismatchPos);
                 }
+                this.writeMarker("EXTRA_OVERLAY_CONFIG_VERIFIED", "enabled="
+                        + Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY.getBooleanValue()
+                        + ",culling=" + Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY_CULLING.getBooleanValue()
+                        + ",extra=" + Configs.Visuals.SCHEMATIC_OVERLAY_TYPE_EXTRA.getBooleanValue());
             }
 
             LitematicaSchematic schematic = LitematicaSchematic.createFromFile(this.schematicPath.getParent(), this.schematicPath.getFileName().toString());
