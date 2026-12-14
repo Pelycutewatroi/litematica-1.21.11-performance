@@ -43,7 +43,7 @@ public final class LocaleSmokeMod implements ClientModInitializer
     {
         if (this.stage == Stage.WAIT_WORLD)
         {
-            if (client.level != null && client.player != null)
+            if (client.level == null && client.screen != null)
             {
                 this.selectVietnamese(client);
             }
