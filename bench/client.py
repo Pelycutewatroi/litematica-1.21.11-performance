@@ -175,6 +175,8 @@ def run_client(args):
     ]
     if args.schematic:
         java.append(f"-Dlitematica.bench.schematic={args.schematic.resolve(strict=True)}")
+    if args.world:
+        java.append("-Dlitematica.bench.world=Benchmark")
     java.extend([
         "-cp", os.pathsep.join(profile["class_path"]), profile["main_class"],
         "--username", "LitematicaBench", "--version", MC, "--versionType", "release",

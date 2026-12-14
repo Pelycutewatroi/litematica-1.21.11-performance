@@ -55,6 +55,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     private int settleTimeoutTicks;
     private int poseTicks;
     private int waitingTicks;
+    private int ticksWithoutWorld;
     private int settleFrames;
     private int poseIndex;
     private int ticksInPose;
@@ -70,6 +71,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     private boolean settled;
     private boolean failed;
     private boolean poseScreenshotTaken;
+    private boolean fallbackWorldOpenStarted;
     private long cachedRssBytes;
 
     @Override
@@ -83,6 +85,11 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
 
     private void onClientTick(Minecraft client)
     {
+        if (client.level == null || client.player == null)
+        {
+            this.handleWorldStartup(client);
+        }
+
         if (this.csv == null && !this.failed && client.level != null && client.player != null)
         {
             if (++this.waitingTicks >= this.startupTicks)
@@ -153,6 +160,60 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 }
             }
         }
+    }
+
+    private void handleWorldStartup(Minecraft client)
+    {
+        if (this.csv != null || this.failed)
+        {
+            return;
+        }
+
+        int tick = ++this.ticksWithoutWorld;
+        if ((tick % 40) == 1)
+        {
+            Path save = client.gameDirectory.toPath().resolve("saves").resolve("Benchmark").resolve("level.dat");
+            System.out.println("[LitematicaBench] WAITING_FOR_WORLD tick=" + tick
+                    + " screen=" + (client.screen == null ? "none" : client.screen.getClass().getName())
+                    + " save_exists=" + Files.isRegularFile(save) + " save=" + save);
+        }
+
+        if (tick == 240)
+        {
+            String worldName = System.getProperty(PREFIX + "world");
+            if (worldName != null && client.screen != null
+                    && client.screen.getClass().getSimpleName().equals("TitleScreen"))
+            {
+                Path save = client.gameDirectory.toPath().resolve("saves").resolve(worldName).resolve("level.dat");
+                if (Files.isRegularFile(save))
+                {
+                    this.fallbackWorldOpenStarted = true;
+                    System.out.println("[LitematicaBench] QUICKPLAY_FALLBACK_OPEN world=" + worldName
+                            + " save=" + save);
+                    client.createWorldOpenFlows().openWorld(worldName, () ->
+                            System.out.println("[LitematicaBench] QUICKPLAY_FALLBACK_CALLBACK world=" + worldName));
+                }
+                else
+                {
+                    this.failWorldStartup(client, "expected save missing: " + save);
+                    return;
+                }
+            }
+        }
+
+        if (tick >= 1800)
+        {
+            this.failWorldStartup(client, "no world after " + tick + " client ticks; fallback="
+                    + this.fallbackWorldOpenStarted);
+        }
+    }
+
+    private void failWorldStartup(Minecraft client, String reason)
+    {
+        this.failed = true;
+        System.err.println("[LitematicaBench] WORLD_START_FAILED " + reason + " screen="
+                + (client.screen == null ? "none" : client.screen.getClass().getName()));
+        this.stopClient(client);
     }
 
     private void startRun(Minecraft client)
