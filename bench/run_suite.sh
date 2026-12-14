@@ -28,7 +28,9 @@ printf 'Client CPU affinity: %s\n' "$cpu_set"
 python3 bench/make_world.py "$out/Benchmark"
 python3 bench/make_workloads.py "$out/workloads"
 scenarios=(empty flat-10k)
-if [[ "$mode" == 'sections' ]]; then
+if [[ "$mode" == 'quick' ]]; then
+  scenarios=(flat-10k)
+elif [[ "$mode" == 'sections' ]]; then
   scenarios=(section-gaps-80k)
 elif [[ "$mode" == 'targeted' ]]; then
   scenarios+=(mixed-100k)
@@ -42,7 +44,11 @@ for trial in $(seq 1 "$repeats"); do
     variants=(official)
     if [[ -n "$candidate" ]]; then
       variants+=(candidate)
-      if (( trial % 2 == 0 )); then variants=(candidate official); fi
+      if [[ "$mode" == 'quick' ]]; then
+        variants=(official candidate)
+      elif (( trial % 2 == 0 )); then
+        variants=(candidate official)
+      fi
     fi
     for variant in "${variants[@]}"; do
       dir="$out/$variant-$scenario-$trial"

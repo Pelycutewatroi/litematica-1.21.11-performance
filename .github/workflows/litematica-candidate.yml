@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, targeted, full]
+        options: [smoke, quick, targeted, full]
         default: smoke
 
 permissions:
