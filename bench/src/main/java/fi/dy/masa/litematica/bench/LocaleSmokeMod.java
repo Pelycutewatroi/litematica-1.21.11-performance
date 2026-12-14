@@ -23,7 +23,7 @@ import fi.dy.masa.malilib.util.StringUtils;
 public final class LocaleSmokeMod implements ClientModInitializer
 {
     private static final String TAG = "[LitematicaLocale] ";
-    private static final int SCREEN_WAIT_TICKS = 20;
+    private static final int SCREEN_WAIT_TICKS = 80;
     private final List<String> report = new ArrayList<>();
     private Stage stage = Stage.WAIT_WORLD;
     private int screenTicks;
@@ -52,8 +52,12 @@ public final class LocaleSmokeMod implements ClientModInitializer
 
         if (this.stage == Stage.WAIT_MAIN_SCREEN || this.stage == Stage.WAIT_CONFIG_SCREEN)
         {
-            if (client.screen == null)
+            boolean expectedScreen = this.stage == Stage.WAIT_MAIN_SCREEN
+                    ? client.screen instanceof GuiMainMenu
+                    : client.screen instanceof GuiConfigs;
+            if (!expectedScreen)
             {
+                this.screenTicks = 0;
                 return;
             }
             if (++this.screenTicks >= SCREEN_WAIT_TICKS)
