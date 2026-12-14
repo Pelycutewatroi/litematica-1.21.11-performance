@@ -48,7 +48,7 @@ public class ChunkRenderGpuDispatcher
 		return null;
 	}
 
-	static <V> V getOrCreateUploader(ConcurrentHashMap<Long, V> uploaders, long index, Function<Long, V> factory)
+	static <V> V getOrCreateUploader(ConcurrentHashMap<Long, V> uploaders, Long index, Function<Long, V> factory)
 	{
 		V existing = uploaders.get(index);
 
