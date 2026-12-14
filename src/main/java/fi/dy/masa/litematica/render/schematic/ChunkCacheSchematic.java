@@ -28,7 +28,7 @@ public class ChunkCacheSchematic implements BlockAndTintGetter, LightChunkGetter
     protected int chunkStartX;
     protected int chunkStartZ;
     protected LevelChunk[][] chunkArray;
-    protected LevelChunk centerChunk;
+    private LevelChunk centerChunk;
     protected boolean empty;
 
     public ChunkCacheSchematic(@Nonnull Level worldIn, @Nonnull ClientLevel clientWorld, @Nonnull BlockPos pos, int expand)
@@ -85,7 +85,7 @@ public class ChunkCacheSchematic implements BlockAndTintGetter, LightChunkGetter
         return this.empty;
     }
 
-    public boolean hasOnlyAirInSection(int blockY)
+    boolean hasOnlyAirInSection(int blockY)
     {
         LevelChunk chunk = this.centerChunk;
 
