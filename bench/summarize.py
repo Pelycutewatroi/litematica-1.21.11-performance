@@ -49,7 +49,7 @@ def summarize(path):
         raise ValueError(f"Benchmark did not complete: {run}")
     with path.open(newline="") as stream:
         frames = list(csv.DictReader(stream))
-    steady = [row for row in frames if row["phase"].startswith(("pose_", "empty"))]
+    steady = [row for row in frames if re.fullmatch(r"(?:pose_[0-9]+|empty)", row["phase"])]
     if len(steady) < 30:
         raise ValueError(f"Fewer than 30 steady-state frames: {run}")
     with (path.parent / "process-memory.csv").open(newline="") as stream:

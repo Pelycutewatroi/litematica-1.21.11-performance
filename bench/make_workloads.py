@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import time
 from pathlib import Path
 
 import nbtlib
@@ -45,17 +44,14 @@ def pack_states(values: list[int], bits: int) -> tag.LongArray:
     return tag.LongArray(signed_words)
 
 
+def vector(x: int, y: int, z: int) -> tag.Compound:
+    return tag.Compound({"x": tag.Int(x), "y": tag.Int(y), "z": tag.Int(z)})
+
+
 def packed_block_entity(x: int, y: int, z: int, block_id: str) -> tag.Compound:
-    return tag.Compound(
-        {
-            "Id": tag.String(block_id),
-            "Pos": tag.IntArray([x, y, z]),
-            "x": tag.Int(x),
-            "y": tag.Int(y),
-            "z": tag.Int(z),
-            "Components": tag.Compound(),
-        }
-    )
+    data = vector(x, y, z)
+    data["id"] = tag.String(block_id)
+    return data
 
 
 def make_region(
@@ -82,8 +78,8 @@ def make_region(
             "BlockStatePalette": tag.List[tag.Compound](palette_states),
             "BlockStates": pack_states(values, bits),
             "TileEntities": tag.List[tag.Compound](block_entities or []),
-            "Position": tag.IntArray(list(position)),
-            "Size": tag.IntArray([sx, sy, sz]),
+            "Position": vector(*position),
+            "Size": vector(sx, sy, sz),
         }
     )
     info = {
@@ -105,7 +101,7 @@ def metadata(name: str, regions: list[dict[str, object]], block_count: int) -> t
     ]
     extent = [max_pos[i] - min_pos[i] for i in range(3)]
     volume = sum(math.prod(r["size"]) for r in regions)
-    timestamp = int(time.time() * 1000)
+    timestamp = 1765756800000
     return tag.Compound(
         {
             "Name": tag.String(name),
@@ -116,8 +112,7 @@ def metadata(name: str, regions: list[dict[str, object]], block_count: int) -> t
             "TotalBlocks": tag.Int(block_count),
             "TimeCreated": tag.Long(timestamp),
             "TimeModified": tag.Long(timestamp),
-            "EnclosingSize": tag.IntArray(extent),
-            "FileType": tag.String("LITEMATICA"),
+            "EnclosingSize": vector(*extent),
             "MinecraftDataVersion": tag.Int(MINECRAFT_DATA_VERSION),
             "SchematicVersion": tag.Int(SCHEMATIC_VERSION),
             "IsModified": tag.Byte(0),
@@ -142,7 +137,7 @@ def save(path: Path, name: str, regions: dict[str, tuple[tag.Compound, dict[str,
     report = {
         "file": path.name,
         "block_count": block_count,
-        "extents": metadata(name, region_info, block_count)["EnclosingSize"].unpack(),
+        "extents": {axis: int(root["Metadata"]["EnclosingSize"][axis]) for axis in "xyz"},
         "regions": {
             key: value[1] for key, value in regions.items()
         },
@@ -218,29 +213,25 @@ def dense_500k() -> tuple[dict[str, tuple[tag.Compound, dict[str, object]]], int
 
 
 def sparse_1m() -> tuple[dict[str, tuple[tag.Compound, dict[str, object]]], int]:
-    # Many small regions scattered over a 256 x 96 x 256 envelope. Each region
-    # occupies one 8 x 8 x 8 corner to keep generator memory bounded.
+    # 64 scattered 32-cube regions. Each has 16,384 blocks, exactly one half
+    # occupancy, for 1,048,576 blocks total with bounded per-region arrays.
     palette = [state("minecraft:air"), state("minecraft:stone"), state("minecraft:glass")]
     regions: dict[str, tuple[tag.Compound, dict[str, object]]] = {}
     total = 0
-    region_index = 0
-    for grid_y in range(3):
-        for grid_z in range(16):
-            for grid_x in range(16):
-                sx = sy = sz = 8
-                entries = []
-                for y in range(8):
-                    for z in range(8):
-                        for x in range(8):
-                            # Occupancy around 1/6, exact across every region.
-                            if (x * 7 + y * 5 + z * 11 + grid_x * 3 + grid_z * 13 + grid_y) % 6:
-                                pid = 2 if (x + z) % 5 == 0 else 1
-                                entries.append((x, y, z, pid))
-                position = (grid_x * 16, grid_y * 32, grid_z * 16)
-                region, info = make_region((sx, sy, sz), position, entries, palette)
-                regions[f"r{region_index:03d}"] = (region, info)
-                total += len(entries)
-                region_index += 1
+    for region_index in range(64):
+        sx = sy = sz = 32
+        entries = []
+        phase = region_index * 3
+        for y in range(sy):
+            for z in range(sz):
+                for x in range(sx):
+                    if (x * 7 + y * 5 + z * 11 + phase) % 2 == 0:
+                        pid = 2 if (x + z + y) % 7 == 0 else 1
+                        entries.append((x, y, z, pid))
+        position = ((region_index % 8) * 64, (region_index // 8) * 64, 0)
+        region, info = make_region((sx, sy, sz), position, entries, palette)
+        regions[f"r{region_index:03d}"] = (region, info)
+        total += len(entries)
     return regions, total
 
 
