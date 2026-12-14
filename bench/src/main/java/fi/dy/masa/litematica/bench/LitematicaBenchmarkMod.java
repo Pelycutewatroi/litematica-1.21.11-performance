@@ -3,6 +3,7 @@ package fi.dy.masa.litematica.bench;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,6 +75,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        this.startupTicks = Math.max(0, Integer.getInteger(PREFIX + "startupTicks", 20));
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         WorldRenderEvents.END_MAIN.register(context -> this.onWorldRender(Minecraft.getInstance()));
         Runtime.getRuntime().addShutdownHook(new Thread(this::closeOutput, "litematica-bench-close"));
@@ -119,6 +121,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             {
                 this.phase = "settle_timeout";
                 this.writeMarker("SETTLE_TIMEOUT", "visible=" + this.lastSnapshot.visibleRenderers
+                        + ",rendered=" + this.lastSnapshot.renderedChunks
                         + ",dirty=" + this.lastSnapshot.dirtyChunks + ",rebuild=" + this.lastSnapshot.rebuildQueue
                         + ",upload=" + this.lastSnapshot.uploadQueue);
                 this.failed = true;
@@ -174,7 +177,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
             Path outputPath = Path.of(outputProperty).toAbsolutePath().normalize();
             Files.createDirectories(outputPath.getParent());
             this.csv = Files.newBufferedWriter(outputPath, StandardCharsets.UTF_8);
-            this.csv.write("frame,scenario,phase,world_tick,elapsed_ns,frame_time_ns,instant_fps,heap_used_bytes,heap_committed_bytes,rss_bytes,player_x,player_y,player_z,yaw,pitch,visible_renderers,dirty_chunks,rebuild_queue,upload_queue\n");
+            this.csv.write("frame,scenario,phase,world_tick,elapsed_ns,frame_time_ns,instant_fps,heap_used_bytes,heap_committed_bytes,rss_bytes,player_x,player_y,player_z,yaw,pitch,visible_renderers,rendered_chunks,dirty_chunks,rebuild_queue,upload_queue\n");
             this.csv.flush();
             this.runStartedNanos = System.nanoTime();
             this.loadStartedNanos = this.runStartedNanos;
@@ -253,11 +256,11 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
         }
 
         this.lastSnapshot = RuntimeSnapshot.capture();
-        if (this.firstVisibleNanos == 0L && this.lastSnapshot.visibleRenderers > 0)
+        if (this.firstVisibleNanos == 0L && this.lastSnapshot.renderedChunks > 0)
         {
             this.firstVisibleNanos = now;
             this.writeMarker("FIRST_VISIBLE", "first_visible_ns=" + (now - this.runStartedNanos)
-                    + ",visible_renderers=" + this.lastSnapshot.visibleRenderers);
+                    + ",rendered_chunks=" + this.lastSnapshot.renderedChunks);
         }
         long heapUsed = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         long heapCommitted = Runtime.getRuntime().totalMemory();
@@ -277,7 +280,8 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                     .append(heapUsed).append(',').append(heapCommitted).append(',').append(this.cachedRssBytes).append(',')
                     .append(player.getX()).append(',').append(player.getY()).append(',').append(player.getZ()).append(',')
                     .append(player.getYRot()).append(',').append(player.getXRot()).append(',')
-                    .append(this.lastSnapshot.visibleRenderers).append(',').append(this.lastSnapshot.dirtyChunks).append(',')
+                    .append(this.lastSnapshot.visibleRenderers).append(',').append(this.lastSnapshot.renderedChunks).append(',')
+                    .append(this.lastSnapshot.dirtyChunks).append(',')
                     .append(this.lastSnapshot.rebuildQueue).append(',').append(this.lastSnapshot.uploadQueue).append('\n').toString());
             if ("empty".equals(this.phase) && this.frameNumber >= 600)
             {
@@ -311,7 +315,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
 
     private boolean isSettled(RuntimeSnapshot snapshot)
     {
-        return snapshot.visibleRenderers > 0 && snapshot.dirtyChunks == 0
+        return snapshot.renderedChunks > 0 && snapshot.dirtyChunks == 0
                 && snapshot.rebuildQueue == 0 && snapshot.uploadQueue == 0;
     }
 
@@ -436,9 +440,9 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
         return value.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
-    private record RuntimeSnapshot(int visibleRenderers, int dirtyChunks, int rebuildQueue, int uploadQueue)
+    private record RuntimeSnapshot(int visibleRenderers, int renderedChunks, int dirtyChunks, int rebuildQueue, int uploadQueue)
     {
-        private static final RuntimeSnapshot EMPTY = new RuntimeSnapshot(0, 0, 0, 0);
+        private static final RuntimeSnapshot EMPTY = new RuntimeSnapshot(0, 0, 0, 0, 0);
 
         static RuntimeSnapshot capture()
         {
@@ -448,9 +452,12 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 Object infos = field(worldRenderer, "renderInfos");
                 Object dirty = field(worldRenderer, "chunksToUpdate");
                 Object dispatcher = field(worldRenderer, "renderDispatcher");
+                Method renderedMethod = worldRenderer.getClass().getDeclaredMethod("getRenderedChunks");
+                renderedMethod.setAccessible(true);
+                int rendered = (int) renderedMethod.invoke(worldRenderer);
                 if (dispatcher == null)
                 {
-                    return new RuntimeSnapshot(size(infos), size(dirty), 0, 0);
+                    return new RuntimeSnapshot(size(infos), rendered, size(dirty), 0, 0);
                 }
                 Object rebuilds = field(dispatcher, "queueChunkUpdates");
                 Object uploads = field(dispatcher, "queueChunkUploads");
@@ -459,7 +466,7 @@ public final class LitematicaBenchmarkMod implements ClientModInitializer
                 {
                     uploadCount = size(uploads);
                 }
-                return new RuntimeSnapshot(size(infos), size(dirty), size(rebuilds), uploadCount);
+                return new RuntimeSnapshot(size(infos), rendered, size(dirty), size(rebuilds), uploadCount);
             }
             catch (ReflectiveOperationException | RuntimeException error)
             {

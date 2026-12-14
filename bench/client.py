@@ -19,7 +19,7 @@ LITEMATICA = (
 )
 MALILIB = (
     "https://cdn.modrinth.com/data/GcWjdA9I/versions/LqY0Qpks/malilib-fabric-1.21.11-0.27.21.jar",
-    "cda51a9be9faf61fbdc44a81d4cc3f6c2abc9f096a3c41d7b49ca3cdd008e3e3",
+    "7fd9bafe7ffb8bff45afe4aece81afe1ee1a808543220a2a6f79d8c39e99305e",
 )
 FABRIC_API = (
     "https://cdn.modrinth.com/data/P7dR8mSH/versions/i5tSkVBH/fabric-api-0.141.3%2B1.21.11.jar",
