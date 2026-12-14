@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, targeted, full]
+        options: [quick, smoke, targeted, full]
         default: smoke
 
 permissions:
@@ -34,7 +34,18 @@ jobs:
         with:
           cache-read-only: false
       - name: Compile the candidate from the fork source
-        run: ./gradlew test remapJar --no-daemon
+        run: |
+          set -uo pipefail
+          if [[ "${{ inputs.mode || 'smoke' }}" == locale ]]; then gradle_tasks=(remapJar); else gradle_tasks=(test remapJar); fi
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew "${gradle_tasks[@]}" --no-daemon 2>&1 | tee gradle-build.log
+            result=${PIPESTATUS[0]}
+            set -e
+            if [[ "$result" -eq 0 ]]; then exit 0; fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Eqi 'status code 429|HTTP 429|Too Many Requests' gradle-build.log; then exit "$result"; fi
+            sleep $((attempt * 15))
+          done
       - name: Build the independent production instrumentation mod
         run: ./gradlew -p bench remapJar --no-daemon
       - uses: actions/setup-java@v4
