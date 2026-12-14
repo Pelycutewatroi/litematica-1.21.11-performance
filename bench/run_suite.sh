@@ -28,7 +28,9 @@ printf 'Client CPU affinity: %s\n' "$cpu_set"
 python3 bench/make_world.py "$out/Benchmark"
 python3 bench/make_workloads.py "$out/workloads"
 scenarios=(empty flat-10k)
-if [[ "$mode" == 'targeted' ]]; then
+if [[ "$mode" == 'sections' ]]; then
+  scenarios=(section-gaps-80k)
+elif [[ "$mode" == 'targeted' ]]; then
   scenarios+=(mixed-100k)
 fi
 if [[ "$mode" == 'full' ]]; then

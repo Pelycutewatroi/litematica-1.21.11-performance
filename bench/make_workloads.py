@@ -235,6 +235,21 @@ def sparse_1m() -> tuple[dict[str, tuple[tag.Compound, dict[str, object]]], int]
     return regions, total
 
 
+def section_gaps_80k() -> tuple[dict[str, tuple[tag.Compound, dict[str, object]]], int]:
+    # Five full 128 x 128 layers separated by one empty 16-block section each.
+    # The large vertical bounds stress rebuild scanning while keeping block count bounded.
+    sx, sy, sz = 128, 129, 128
+    palette = [state("minecraft:air"), state("minecraft:stone"), state("minecraft:glass")]
+    entries: list[tuple[int, int, int, int]] = []
+    for y in (0, 32, 64, 96, 128):
+        for z in range(sz):
+            for x in range(sx):
+                palette_id = 2 if (x * 7 + z * 11 + y) % 9 == 0 else 1
+                entries.append((x, y, z, palette_id))
+    region, info = make_region((sx, sy, sz), (0, 0, 0), entries, palette)
+    return {"section-gaps": (region, info)}, len(entries)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path, help="output directory")
@@ -248,6 +263,8 @@ def main() -> None:
     save(args.path / "dense-500k.litematic", "dense-500k", regions, blocks)
     regions, blocks = sparse_1m()
     save(args.path / "sparse-1m.litematic", "sparse-1m", regions, blocks)
+    regions, blocks = section_gaps_80k()
+    save(args.path / "section-gaps-80k.litematic", "section-gaps-80k", regions, blocks)
 
 
 if __name__ == "__main__":
