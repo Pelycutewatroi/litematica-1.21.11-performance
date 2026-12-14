@@ -64,7 +64,7 @@ Three-run targeted A/B, GitHub run [49263204783](https://github.com/Pelycutewatr
 
 Peak RSS/heap differences varied by workload and did not show a consistent memory win. All trials completed and the visible renderer count matched (49 schematic renderers on both schematic workloads), but the candidate missed the performance gate and regressed frame-time tails. Decision: reject from the performance branch. The atomic map update remains a correctness hypothesis without a reproduced failing race test; it is not carried forward as a fix.
 
-## Candidate 4: skip sections empty in both worlds (under evaluation)
+## Candidate 4: skip sections empty in both worlds (rejected)
 
 `ChunkRendererSchematicVbo.rebuildChunk` scans every position in each placement box. This candidate checks each 16-block-high section first and skips the scan only when both the schematic and client section contain only air. Checking both sides preserves client-only mismatch overlays; sections with any block, including fluids and block-entity blocks, keep the original rendering path. It targets initial mesh-build work for sparse schematics and tall placement bounds.
 
@@ -124,7 +124,37 @@ Targeted repeat, GitHub run [49277258885](https://github.com/Pelycutewatroi/lite
 | Mixed 100k | P95 / P99 frame ms | 1405.9 / 1995.4 | 1918.1 / 2125.2 | +36.4% / +6.5% worse |
 | Mixed 100k | peak RSS / heap MiB | 2162 / 763 | 2194 / 896 | +1.5% / +17.5% |
 
-Renderer count matched at 49. The frame-time and initial-build regressions are material; reject Candidate 4 from the performance build. The separate full-workload run is being collected for corroboration, not as a reason to waive this failure.
+Renderer count matched at 49. The frame-time and initial-build regressions are material; reject Candidate 4 from the performance build. Full-workload run [49289525920](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49289525920) was canceled after this targeted gate failed; no full-suite result is claimed.
+
+## Candidate 5: uploader get fast path (rejected)
+
+This version boxes the packed chunk key once, uses `ConcurrentHashMap.get` on the warm path, and calls `computeIfAbsent` only on a miss. GitHub run [49291371493](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49291371493) used the same generated `flat-10k.litematic` and world, official first and candidate second, one client per variant, with the same four fixed camera poses.
+
+| Metric | Official | Candidate | Change |
+|---|---:|---:|---:|
+| Steady-state FPS | 8.413 | 8.140 | -3.2% |
+| 1% low FPS | 3.475 | 4.023 | +15.8% |
+| P95 / P99 frame ms | 174.6 / 287.0 | 168.7 / 236.3 | -3.4% / -17.7% |
+| First visible / settled ms | 248 / 2197 | 567 / 2452 | +129% / +11.6% slower |
+
+Both clients reported 49 visible renderers and zero dirty/rebuild/upload queues during the pose captures. Screenshots had matching camera coordinates; pose 1 was byte-identical, while poses 0, 2 and 3 differed. Manual inspection found less visible schematic geometry in candidate poses 0 and 3. One quick A/B is not enough to isolate the screenshot discrepancy, but the candidate also lost average FPS and delayed first visibility, so it is rejected.
+
+## Candidate 6: replace the protected uploader map with a primitive-key map (rejected at ABI gate)
+
+The candidate used fastutil's primitive `Long2ObjectOpenHashMap` after source call-site review showed uploader access is render-thread confined in the current code. GitHub run [49291463393](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49291463393) passed JUnit and remapping, but package ABI validation rejected the JAR: it changed the protected `uploaders` field descriptor from `ConcurrentHashMap<Long, ChunkRenderGpuUploader>`. No client benchmark ran. Do not bypass the ABI gate or ship this form.
+
+## Candidate 7: cache boxed uploader keys (rejected)
+
+To retain the protected map field and observe direct subclass map mutations, this candidate cached only boxed `Long` keys in a primitive-key side map and kept `ConcurrentHashMap` as the authoritative source of uploader values. GitHub run [49292954789](https://github.com/Pelycutewatroi/litematica-1.21.11-performance/actions/runs/49292954789) passed unit tests, remapping, package ABI checks, and the one-schematic quick A/B setup.
+
+| Metric | Official | Candidate | Change |
+|---|---:|---:|---:|
+| Steady-state FPS | 8.733 | 8.258 | -5.4% |
+| 1% low FPS | 4.117 | 3.869 | -6.0% |
+| P95 / P99 frame ms | 150.6 / 239.7 | 174.6 / 253.2 | +15.9% / +5.7% worse |
+| Heap median | 556 MiB | 694 MiB | +24.8% |
+
+First-visible and settled times improved in this single pair, but frame performance and heap regressed. Screenshots used matching camera poses; pose 0 differed visibly while poses 1–3 looked similar. This does not establish full visual parity. Reject the candidate. No optimization candidate passed the performance gate, and visual equivalence remains unproven; do not produce a final performance JAR from these branches.
 
 ## Other profile-driven hypotheses (not implemented)
 
