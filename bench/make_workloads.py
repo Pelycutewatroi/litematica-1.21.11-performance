@@ -36,7 +36,7 @@ def pack_states(values: list[int], bits: int) -> tag.LongArray:
     for index, value in enumerate(values):
         bit_offset = index * bits
         word_index, shift = divmod(bit_offset, 64)
-        words[word_index] |= (value & mask) << shift
+        words[word_index] |= ((value & mask) << shift) & MASK64
         if shift + bits > 64:
             words[word_index + 1] |= (value & mask) >> (64 - shift)
     # NBT LongArray elements are signed 64-bit integers.
