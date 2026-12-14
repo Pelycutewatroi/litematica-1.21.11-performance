@@ -113,12 +113,8 @@ def prepare(cache):
             "litematica.jar": LITEMATICA, "malilib.jar": MALILIB, "fabric-api.jar": FABRIC_API,
         }.items()
     ]
-    # Vanilla textures and fonts are on the client classpath. Fetch external locale assets
-    # for en_us/vi_vn and leave external audio off in the controlled benchmark.
-    assets_to_fetch = {
-        item["hash"] for name, item in index["objects"].items()
-        if name.endswith(("/en_us.json", "/vi_vn.json"))
-    }
+    # Minecraft's resource reload needs indexed fonts, textures, packs and audio metadata.
+    assets_to_fetch = {item["hash"] for item in index["objects"].values()}
     requests.extend(
         (f"https://resources.download.minecraft.net/{value[:2]}/{value}",
          cache / "assets/objects" / value[:2] / value, value)
