@@ -5,7 +5,7 @@ on:
       mode:
         description: Bộ workload
         type: choice
-        options: [smoke, targeted, full]
+        options: [smoke, targeted, sections, full]
         default: smoke
 
 permissions:
@@ -73,6 +73,7 @@ jobs:
           repeats=1
           if [[ "$BENCH_MODE" == full ]]; then repeats=3; fi
           if [[ "$BENCH_MODE" == targeted ]]; then repeats=3; fi
+          if [[ "$BENCH_MODE" == sections ]]; then repeats=3; fi
           bench/run_suite.sh "$BENCH_CACHE" candidate-output "$repeats" "$BENCH_MODE" "$GITHUB_WORKSPACE/candidate-output/litematica-empty-sections-candidate.jar"
       - name: Upload comparison, logs, JFR and fixed-pose screenshots
         if: always()

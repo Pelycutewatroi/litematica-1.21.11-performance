@@ -53,4 +53,10 @@ Three-run targeted A/B, GitHub run [49263204783](https://github.com/Pelycutewatr
 
 Peak RSS/heap differences varied by workload and did not show a consistent memory win. All trials completed and the visible renderer count matched (49 schematic renderers on both schematic workloads), but the candidate missed the performance gate and regressed frame-time tails. Decision: reject from the performance branch. The atomic map update remains a correctness hypothesis without a reproduced failing race test; it is not carried forward as a fix.
 
+## Candidate 4: skip sections empty in both worlds (under evaluation)
+
+`ChunkRendererSchematicVbo.rebuildChunk` scans every position in each placement box. This candidate checks each 16-block-high section first and skips the scan only when both the schematic and client section contain only air. Checking both sides preserves client-only mismatch overlays; sections with any block, including fluids and block-entity blocks, keep the original rendering path. It targets initial mesh-build work for sparse schematics and tall placement bounds.
+
+The existing `sparse-1m` workload has 50% occupancy in every section and does not exercise this optimization. A new `section-gaps-80k` workload (five 128x128 layers separated vertically by empty sections) and a 3-run `sections` mode were added to the benchmark harness. Correctness gate: fixed-pose geometry and mismatch overlays remain identical, all trials complete. Performance gate: at least 5% repeatable improvement in load/first-visible or frame metrics, with no regression on mixed/dense workloads. Branch: `candidate/skip-empty-sections-profiled`.
+
 The measurements above use a GitHub-hosted Linux software renderer and do not represent Android or Mali GPU performance. The uniform run used the same runner for each A/B pair, but client CPU affinity had not yet been pinned; the harness now pins subsequent clients to two allowed CPUs and records the affinity.
